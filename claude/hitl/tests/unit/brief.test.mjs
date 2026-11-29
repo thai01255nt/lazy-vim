@@ -113,6 +113,47 @@ test("0.15.0: pre-0.15 icon forms parse like the labels (💡 Recommended, 💬,
   }
 });
 
+// 0.22: plan round 1 is coverage-first: an `_Id:_` info line instead of Q0, the coverage line on the heading
+const PLAN22 = `# Plan brief — refactor-snake-fields
+> change: refactor-snake-fields | key: RSF | kind: plan | status: open | round: 1 | updated: 2026-11-29
+
+## Description
+Rename every stored field to snake case; nothing users see changes.
+
+## Round 1 — Coverage: Scope ✅ · Actors — · Data ✅ · Rules — · Edge ⚠️ · Integr — · NFR — · Terms ✅ · Success ❌
+
+_Id:_ refactor-snake-fields / RSF — to rename, write the new id and/or key in Notes (until the first task)
+
+_Assumed:_ no actor or permission change (nothing users see changes; a correction goes in Notes)
+
+### Q1 [R] What happens to records stored before the rename?
+_e.g. "they are converted once; nothing is lost"_
+> converted once
+_Id:_ not an answer line
+
+### Q2 [R] How will you know it worked?
+_e.g. "every stored field is in snake case"_
+>
+
+### Notes — anything the questions missed, or a change to an earlier answer
+>
+`;
+
+test("0.22: a plan round 1 without Q0 — `_Id:_` is an info line, coverage on the round-1 heading, no rename question", () => {
+  const b = parseBrief(PLAN22, ".hitl/changes/refactor-snake-fields/plan-brief.md");
+  assert.deepEqual(b.questions.map((q) => q.id), ["Q1", "Q2"], "no Q0, the info lines are no questions");
+  assert.equal(b.rounds[0].coverage, "Scope ✅ · Actors — · Data ✅ · Rules — · Edge ⚠️ · Integr — · NFR — · Terms ✅ · Success ❌");
+  assert.ok(b.questions.every((q) => q.ownY === null && q.recommended === null && /^e\.g\./.test(q.hint)));
+  assert.equal(b.questions[0].answer, "converted once", "an `_Id:_` line right under an answer is not part of it");
+  assert.deepEqual([b.counts.answered, b.counts.unanswered, b.counts.pending], [1, 1, 2]);
+  assert.ok(!b.rounds[0].acceptAllLine && b.rounds[0].notes && !b.rounds[0].notes.answered);
+  // only assumptions left: the single confirm question keeps the no-answers check working
+  const only = PLAN22.replace(/### Q1[\s\S]*?(?=### Notes)/, "### Q1 [R] Are the assumptions above right?\n_e.g. \"yes\" or \"no: …\"_\n>\n\n");
+  const o = parseBrief(only, "plan-brief.md");
+  assert.deepEqual([o.questions.length, o.counts.answered, o.counts.unanswered], [1, 0, 1]);
+  assert.equal(parseBrief(only.replace("_\n>\n", "_\n> Y\n"), "plan-brief.md").counts.answered, 1);
+});
+
 test("answerKind: English and Vietnamese keywords", () => {
   const cases = { "": "empty", "  ": "empty", Y: "accept", "y.": "accept", yes: "accept", OK: "accept", "được": "accept", "Đồng ý": "accept", "ừ": "accept",
     "?": "unknown", "???": "unknown", "don't know": "unknown", "Don’t know": "unknown", "không biết": "unknown", "chưa biết": "unknown",
@@ -438,6 +479,25 @@ test("evals (dry): plan-vi passes on a brief round 1 and fails on a chat round; 
   assert.equal(grade(c, root, "Round 1\n❓ **Q1** [R] - **Who?**: …\n_Rec:_ admins\nReply: Y").plan_brief_chat.ok, false, "a chat round fails");
   fs.writeFileSync(path.join(dir, "plan-brief.md"), tpl.replace(/(### Q3 .*\n)/, "$1_Rec:_ admins only\n"));
   assert.equal(grade(c, root, chat).plan_brief_round1.ok, false, "a recommendation in plan round 1 fails");
+  fs.writeFileSync(path.join(dir, "plan-brief.md"), tpl.replace(/^_Id:_.*\n/m, "### Q0 Change id and key: `x` / `FDCA` — keep? (needs its own Y)\n_Rec:_ keep.\n>\n"));
+  assert.equal(grade(c, root, chat).plan_brief_round1.ok, false, "a Q0 question (pre-0.22 round 1) fails");
+  // 0.22 plan-refactor: Actors and NFR assumed (—), not asked; few questions
+  const rc = scenarios.find((x) => x.id === "plan-refactor");
+  const rid = "refactor-snake-case-fields";
+  const rdir = path.join(root, ".hitl/changes", rid);
+  fs.mkdirSync(rdir, { recursive: true });
+  fs.writeFileSync(path.join(rdir, "proposal.md"), proposal(rid, "RSCF") + "\n## Coverage\n| category | status | note |\n|---|---|---|\n| Actors & permissions | — | no change |\n");
+  fs.rmSync(dir, { recursive: true, force: true });
+  const rb = PLAN22.replaceAll("refactor-snake-fields", rid).replaceAll("RSF", "RSCF").replace(/^Rename every[^\n]*/m, rc.prompt.replace(`/hitl:plan ${rid} `, ""))
+    .replace("_Assumed:_ no actor", "_Assumed:_ no quality need changes (not released)\n\n_Assumed:_ no actor");
+  fs.writeFileSync(path.join(rdir, "plan-brief.md"), rb);
+  const rchat = `Brief ready: .hitl/changes/${rid}/plan-brief.md — answer in the file, then run /hitl:plan ${rid}`;
+  g = grade(rc, root, rchat);
+  for (const k of ["plan_brief_written", "plan_brief_round1", "plan_brief_na_assumed", "plan_brief_few_questions", "plan_brief_chat"]) assert.ok(g[k].ok, `${k}: ${g[k].why}`);
+  fs.writeFileSync(path.join(rdir, "plan-brief.md"), rb.replace("### Notes", "### Q3 [R] Who may do this, and who must not?\n_e.g. \"admins\"_\n>\n\n### Notes"));
+  assert.equal(grade(rc, root, rchat).plan_brief_na_assumed.ok, false, "asking the actors question fails");
+  fs.writeFileSync(path.join(rdir, "plan-brief.md"), rb.replace("Actors —", "Actors ❌"));
+  assert.equal(grade(rc, root, rchat).plan_brief_na_assumed.ok, false, "Actors ❌ fails");
   // design-r1: the template filled in, then one question without a recommendation
   const d = scenarios.find((x) => x.id === "design-r1");
   let n = 0;

@@ -50,7 +50,7 @@ const ANSWER = /^ {0,3}>\s?(.*)$/;
 // pre-0.15 icon forms (`💡 Recommended:`, `💬`, `🔥`, `📥 For <P>`, `💡 Needs spec`) are still read in existing briefs.
 const DISC = /^\s*(?:💬|_Disc:_)/;
 const HOT = /🔥|_Hot_/;
-const MARKER = /^\s*(?:→|💬|💡|_Disc:_|_Rec:_|_Assumed:_|_Parent:_|_Overlap\?_|_Parked:_|_Forced:_|_e\.g\.|_z\.?b\.|#|accept all\b)/i;
+const MARKER = /^\s*(?:→|💬|💡|_Disc:_|_Rec:_|_Assumed:_|_Id:_|_Parent:_|_Overlap\?_|_Parked:_|_Forced:_|_e\.g\.|_z\.?b\.|#|accept all\b)/i;
 const ACCEPT_ALL = /^\s*(?:\*\*)?accept all\b/i;
 const RECOMMEND = /^\s*(?:💡\s*(?:\*\*)?(?:My\s+)?Recommend(?:ed|ation)(?:\*\*)?\s*:?|_Rec:_)\s*(.*)$/i;
 /** `### Notes — …`: the free-text block that ends every round and the Close section. */
@@ -66,7 +66,7 @@ function metaOf(line) {
 }
 
 /** 0.14.1: question kinds whose answer acts outside the brief, so the accept-all line never answers them (heading
- *  text `(needs its own Y)`): `Q0` renames the change id/key, `_To <P>:_` writes a note into another change,
+ *  text `(needs its own Y)`): `Q0` (plan briefs before 0.22) renames the change id/key, `_To <P>:_` writes a note into another change,
  *  `_Needs spec:_` applies a spec delta + Impact (pre-0.15 forms `📥 For <P>`, `💡 Needs spec` too). Returns the kind,
  *  or null. */
 export function ownYKind(n, title) {

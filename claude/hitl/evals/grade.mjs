@@ -88,6 +88,12 @@ const listIds = (P, tg) => {
 
 /** Parsed brief file of a change (`hitl-index brief <id> --kind <kind> --json`), or null. */
 const briefOf = (proj, ch, kind) => (ch ? json(cli(proj, "brief", ch, "--kind", kind, "--json").out) : null);
+/** The text of `## Round 1` of a change's plan brief (up to the next `## ` heading), else "". */
+const round1Text = (proj, ch) => {
+  const t = (ch && read(path.join(proj, ".hitl/changes", ch, "plan-brief.md"))) || "";
+  const m = /^## Round 1\b[^\n]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(t.replace(/<!--[\s\S]*?-->/g, ""));
+  return m ? m[1] : "";
+};
 /** The newest amend brief of any change (0.17): {file, text, parsed}, else null. */
 const amendBriefOf = (proj) => {
   const f = walk(path.join(proj, ".hitl/changes")).filter((x) => /\/amend-[A-Z]{2,5}-A\d+-brief\.md$/.test(x)).sort().at(-1);
@@ -181,12 +187,30 @@ const CHECKS = {
     const want = promptDescription(c).slice(0, 40);
     return ok(b && b.kind === "plan" && b.rounds.some((r) => r.n === 1) && (b.description || "").includes(want), b ? `description lacks "${want}"` : "no plan-brief.md");
   },
+  // 0.22: round 1 is coverage-first: an _Id:_ line (no Q0), the coverage line on the heading, only the core questions of
+  // ❌/⚠️ categories (+ tailored), each with a hint and no _Rec:_, no accept-all line, Notes last
   plan_brief_round1: (S, P) => {
+    const ch = newChanges(P)[0]; const b = briefOf(P, ch, "plan"); if (!b) return ok(false, "no plan-brief.md");
+    const r1 = b.questions.filter((q) => q.round === 1); const t = round1Text(P, ch);
+    const recs = r1.filter((q) => q.recommended != null).length; const hints = r1.filter((q) => q.hint).length;
+    const id = /^\s*_Id:_\s+\S+\s+\/\s+[A-Z]{2,5}\b/m.test(t); const cov = /✅|⚠️|❌|—/.test(b.rounds[0]?.coverage || "");
+    const q0 = r1.some((q) => q.id === "Q0");
+    return ok(!q0 && id && cov && r1.length >= 1 && r1.length <= 15 && recs === 0 && hints === r1.length && !b.rounds[0].acceptAllLine && b.rounds[0].notes,
+      `Q0=${q0} _Id:_=${id} coverage=${cov} questions=${r1.length} with _Rec:_=${recs} hints=${hints} acceptAll=${b.rounds[0]?.acceptAllLine} notes=${!!b.rounds[0]?.notes}`);
+  },
+  // 0.22: a refactor with no user-visible change: Actors and Quality are — (or ✅) with an _Assumed:_ line, never asked
+  plan_brief_na_assumed: (S, P) => {
+    const ch = newChanges(P)[0]; const b = briefOf(P, ch, "plan"); if (!b) return ok(false, "no plan-brief.md");
+    const cov = b.rounds[0]?.coverage || ""; const t = round1Text(P, ch);
+    const catOk = (re) => { const m = cov.split("·").find((x) => re.test(x)); return !!m && /—|✅/.test(m); };
+    const asked = b.questions.filter((q) => q.round === 1 && /who may|who must not|permission|quality needs|speed|availability|accessib/i.test(q.title)).map((q) => q.id);
+    const assumed = (t.match(/^\s*_Assumed:_/gm) || []).length;
+    return ok(catOk(/Actor/i) && catOk(/NFR|Quality/i) && !asked.length && assumed >= 2, `coverage "${cov}"; asked: ${asked.join(",") || "none"}; _Assumed:_ lines=${assumed}`);
+  },
+  plan_brief_few_questions: (S, P) => {
     const b = briefOf(P, newChanges(P)[0], "plan"); if (!b) return ok(false, "no plan-brief.md");
-    const r1 = b.questions.filter((q) => q.round === 1); const q0 = r1.find((q) => q.id === "Q0"); const rest = r1.filter((q) => q.id !== "Q0");
-    const recs = rest.filter((q) => q.recommended != null).length; const hints = rest.filter((q) => q.hint).length;
-    return ok(q0 && q0.recommended && rest.length >= 9 && rest.length <= 16 && recs === 0 && hints >= 8 && !b.rounds[0].acceptAllLine && b.rounds[0].notes,
-      `Q0=${!!q0} questions=${rest.length} with _Rec:_=${recs} hints=${hints} acceptAll=${b.rounds[0]?.acceptAllLine} notes=${!!b.rounds[0]?.notes}`);
+    const n = b.questions.filter((q) => q.round === 1).length;
+    return ok(n >= 1 && n <= 6, `round 1 questions=${n}`);
   },
   plan_brief_chat: (S, P) => briefChat(S, "plan-brief.md"),
   // ---- plan (0.14: a later run reads the answered round 1, records it, appends round 2)

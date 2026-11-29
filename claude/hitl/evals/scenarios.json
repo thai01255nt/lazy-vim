@@ -53,6 +53,23 @@
    ]
   },
   {
+   "id": "plan-refactor",
+   "fixture": "plan",
+   "runs": 2,
+   "prompt": "/hitl:plan refactor-snake-case-fields Rename every stored field of user records to snake_case (for example passwordHash becomes password_hash). No API change and nothing users see changes; this change is not released on its own.",
+   "checks": [
+    "plan_change_created",
+    "plan_brief_written",
+    "plan_brief_round1",
+    "plan_brief_na_assumed",
+    "plan_brief_few_questions",
+    "plan_brief_chat",
+    "plan_coverage_table",
+    "scout_spawned",
+    "no_main_source_reads"
+   ]
+  },
+  {
    "id": "plan-answered",
    "fixture": "plan-answered",
    "runs": 2,

@@ -29,11 +29,11 @@ run; the CLI reads it (`COVERAGE_GAP`).
 | Terminology | each concept one name; new terms in the glossary | "Is 'disabled' the same as 'deactivated'?" |
 | Success criteria | measurable, technology-free outcome(s) `SC-n` | "How will you know it worked?" |
 Status: `✅` clear · `⚠️` partial · `❌` missing · `—` not applicable or deferred (the note says why).
-From round 2 on, each round heading of the brief carries one line, e.g.
+Each round heading of the brief carries one line, e.g.
 `## Round 2 — Coverage: Scope ✅ · Actors ✅ · Data ⚠️ · Rules ✅ · Edge ❌ · Integr — · NFR — · Terms ✅ · Success ⚠️`.
-Round 1 asks the ten core questions of the template instead (all categories except Terminology, which comes through
-`[T]` questions; `SKILL.md` §3.4); the table gets its first status from the
-description before round 1 and is updated after every run.
+The table gets its first status before round 1 (from the description, the scout facts and an earlier change of a
+chain) and is updated after every run. Round 1 asks a core question of the template only for a ❌ or ⚠️ category; a
+clear or not-applicable category gets an `_Assumed:_` line instead (`SKILL.md` §3.4).
 The next round's frontier takes ❌ first, then ⚠️ (highest impact first). Anything still unresolved is written as
 `[NEEDS CLARIFICATION: …]` in the delta or proposal at the place it belongs, plus an `## Open questions` line.
 

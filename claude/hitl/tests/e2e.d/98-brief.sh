@@ -1,7 +1,7 @@
 # Brief files (0.14) — sourced by tests/e2e.sh (interface I4).
 # The plan interview lives in .hitl/changes/<id>/plan-brief.md: a new change gets round 1 from the template (what
 # /hitl:plan writes), the CLI reports it (`brief --json`, `change --json` brief + "answer … then /hitl:plan", status
-# --brief _Brief:_ line), Q0 renames the change and key (`brief rename`), the user answers in the file, Claude marks round 1
+# --brief _Brief:_ line), a rename asked in Notes moves the change and key (`brief rename`), the user answers in the file, Claude marks round 1
 # and appends round 2 whose accept-all Y answers every recommendation, Notes blocks (one per round and in Close) are
 # processed once (pending until marked, never counted as unanswered), spec validate ignores the brief, and the Close
 # question approves it.
@@ -10,7 +10,7 @@ BR="$W/brief-app"
 br_fill() { # br_fill <template> <id> <key>: the template as /hitl:plan writes it (comments kept; they are not content)
   sed -e "s/{change-id}/$2/g" -e "s/{KEY}/$3/g" -e "s/{YYYY-MM-DD}/2026-11-19/" \
       -e "/^{the user's description, verbatim\./,/}$/c\\Admins export the orders of a month to CSV for the accountants." \
-      -e "/^{_Parent:_/d" "$1"
+      -e "/^{_Parent:_/d" -e "s/^\(## Round 1 — Coverage: \){\(.*\)}$/\1\2/" "$1"
 }
 
 sBR1() {
@@ -23,17 +23,19 @@ sBR1() {
   br_fill "$H/shared/templates/plan-brief.md" feat-export-csv FEC > .hitl/changes/feat-export-csv/plan-brief.md
   CLI brief feat-export-csv --json > "$W/br1.json"
   afile "$W/br1.json" 'd.kind === "plan" && d.change === "feat-export-csv" && d.key === "FEC" && d.round === 1 && d.status === "open" && /Admins export the orders/.test(d.description)'
-  afile "$W/br1.json" 'd.questions.length === 11 && d.questions[0].id === "Q0" && !!d.questions[0].recommended && d.questions.slice(1).every((q) => q.tag === "R" && q.recommended === null && /^e\.g\./.test(q.hint))'
-  afile "$W/br1.json" 'd.counts.unanswered === 11 && !d.rounds[0].acceptAllLine && d.rounds[0].notes && !d.rounds[0].notes.answered && d.counts.notes === 0'
-  CLI change feat-export-csv --json | aj 'd.changes[0].brief.unanswered === 11 && d.changes[0].next === "answer .hitl/changes/feat-export-csv/plan-brief.md, then /hitl:plan feat-export-csv"'
+  # 0.22: no Q0 (the _Id:_ info line), the coverage line on the round-1 heading, the core pool Q1–Q10 with hints, no _Rec:_
+  grep -q '^_Id:_ feat-export-csv / FEC — to rename' .hitl/changes/feat-export-csv/plan-brief.md || { echo "no _Id:_ line"; return 1; }
+  afile "$W/br1.json" 'd.questions.length === 10 && d.questions[0].id === "Q1" && d.questions.every((q) => q.tag === "R" && q.ownY === null && q.recommended === null && /^e\.g\./.test(q.hint)) && /Actors — /.test(d.rounds[0].coverage)'
+  afile "$W/br1.json" 'd.counts.unanswered === 10 && !d.rounds[0].acceptAllLine && d.rounds[0].notes && !d.rounds[0].notes.answered && d.counts.notes === 0'
+  CLI change feat-export-csv --json | aj 'd.changes[0].brief.unanswered === 10 && d.changes[0].next === "answer .hitl/changes/feat-export-csv/plan-brief.md, then /hitl:plan feat-export-csv"'
   CLI status --brief > "$W/br1.txt"
-  contains "$W/br1.txt" "_Brief:_ feat-export-csv — plan brief round 1: 11 unanswered → answer .hitl/changes/feat-export-csv/plan-brief.md, then /hitl:plan feat-export-csv"
+  contains "$W/br1.txt" "_Brief:_ feat-export-csv — plan brief round 1: 10 unanswered → answer .hitl/changes/feat-export-csv/plan-brief.md, then /hitl:plan feat-export-csv"
 }
-step BR1 "plan brief round 1 from the template: brief --json (Q0 + 10 core questions, hints, no _Rec:_), change next = answer the file, status --brief _Brief:_ line" sBR1
+step BR1 "plan brief round 1 from the template: brief --json (_Id:_ line, coverage heading, 10 core questions, hints, no _Rec:_), change next = answer the file, status --brief _Brief:_ line" sBR1
 
 sBR2() {
   cd "$BR"
-  # Q0 answered with a new id and key: the folder moves before anything else is written
+  # the round-1 Notes ask for a new id and key: the folder moves before anything else is written
   expect_exit 1 CLI brief rename feat-export-csv --key PWR --json > "$W/br2a.json"
   afile "$W/br2a.json" 'd.code === "CHANGE_KEY_TAKEN"'
   CLI brief rename feat-export-csv --to feat-csv-export --key FCSV --json | aj 'd.ok && d.to === "feat-csv-export" && d.key === "FCSV"'
@@ -44,14 +46,14 @@ sBR2() {
   node -e '
     const fs = require("fs"), f = ".hitl/changes/feat-csv-export/plan-brief.md";
     let n = 0;
-    const answer = (i) => (i === 0 ? "> feat-csv-export / FCSV" : i === 3 ? "> Admins and accountants.\n> Warehouse staff must not see prices." : i === 5 ? "> không biết" : "> ok");
+    const answer = (i) => (i === 10 ? "> rename to feat-csv-export / FCSV" : i === 2 ? "> Admins and accountants.\n> Warehouse staff must not see prices." : i === 4 ? "> không biết" : "> ok");
     const t = fs.readFileSync(f, "utf8").replace(/^>[ \t]*$/gm, () => answer(n++));
     fs.writeFileSync(f, t);'
   CLI brief feat-csv-export --json > "$W/br2.json"
-  afile "$W/br2.json" 'd.counts.unanswered === 0 && d.questions[3].answer === "Admins and accountants.\nWarehouse staff must not see prices." && d.questions[5].kind === "unknown"'
+  afile "$W/br2.json" 'd.counts.unanswered === 0 && d.questions[2].answer === "Admins and accountants.\nWarehouse staff must not see prices." && d.questions[4].kind === "unknown"'
   CLI change feat-csv-export --json | aj 'd.changes[0].next === "/hitl:plan feat-csv-export" && d.changes[0].brief.unanswered === 0'
 }
-step BR2 "Q0 rename (brief rename: key taken refused, folder + meta lines moved); answers in the file → 0 unanswered, next = /hitl:plan" sBR2
+step BR2 "rename from Notes (brief rename: key taken refused, folder + meta lines moved); answers in the file → 0 unanswered, next = /hitl:plan" sBR2
 
 sBR3() {
   cd "$BR"

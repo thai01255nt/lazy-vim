@@ -64,10 +64,10 @@ Not initialized → per conventions (`/hitl:setup`), stop.
    - Partial matches → GATE (chat, short): `Continue with existing change? 1. <id> (<title>) · 2. … · new` END THE
      TURN. A number → resume that change with the description as new information (§4); `new` → create.
    - Otherwise derive `<type>-<slug>` (type from the request: feat/fix/refactor/perf/docs/test/chore; slug ≤ 4 words)
-     and use it: no name question (the brief's `Q0` lets the user rename it).
+     and use it: no name question (the brief's `_Id:_` line tells the user how to rename it).
    - A new change also needs its **change key** (2–5 capitals, unique forever, the prefix of every id of the change:
      `PWR-R1`, `PWR-T1`, `PWR-D1`): `hitl-index spec key <id>` prints a free suggestion (algorithm:
-     `shared/spec-format.md` "Names and ids"); use it (`Q0` lets the user change it). A resumed change whose proposal
+     `shared/spec-format.md` "Names and ids"); use it (the user may change it in Notes). A resumed change whose proposal
      has no `| key:` (or `IDS_LEGACY` from the CLI) → _Stop:_ `pre-0.13 ids: run /hitl:migrate first`, stop.
 2. **Legacy v0.5 planning** (`.hitl/planning/*.md` exists): read `references/migrate.md` and follow it (dry run,
    conflicts, its chat gate with the migration block). None → skip.
@@ -125,17 +125,23 @@ Not initialized → per conventions (`/hitl:setup`), stop.
    - `## Description` = the user's description **verbatim** (without `--before …`). It is the initial description
      only: the user may extend it until the first processing run; after that new information goes into the Notes
      of the open round (interview.md §4).
-   - `## Round 1`: the info lines (`_Parent:_`, `_Overlap?_`, `_Assumed:_`), then `Q0` (keep the change id and key? `(needs its own Y)`,
-     with `_Rec:_ keep …`), then the core questions `Q1`–`Q10` of the template (together they cover the nine
-     coverage categories except Terminology, which comes through tailored `[T]` questions: goal and why · main flow
-     from trigger to result · who may and who must not · business data and its lifecycle · rules with numbers · errors
-     and edge cases · other systems or parties · quality needs with numbers · out of scope · how you know it worked),
-     worded in the user's language, then ≤ 5
-     tailored questions `Q11…` from the description and the scout facts (current behaviour to keep or change `[R]`,
-     vocabulary clashes `[T]`, overlap `[R]`).
-   - **Round 1 carries no recommendations** (except `Q0`) and no accept-all line: each question gets a one-line
-     `_e.g. "…"_` hint that fits this change. A core question the description already answers plainly keeps its place,
-     with the answer line pre-filled: `> (from the description) "<the user's words>"` — the user corrects or keeps it.
+   - `## Round 1 — Coverage: <line>` is **coverage-first**. Give each category of elicitation.md §1 its first status
+     from the description (its own words count), the scout facts and, when the description continues an earlier
+     change of a chain or there is a `_Parent:_`, that change's proposal (active or in `.hitl/archive/`; the business
+     doc only, never its code). Then per category:
+     - clear (the evidence states it; a number, rule or behaviour it does not state makes the category ⚠️) → one info
+       line `_Assumed:_ <what you take, in business words> (a correction goes in Notes)`, no question;
+     - does not apply → `_Assumed:_ no <topic> (<why>)`, coverage `—` with that reason;
+     - ❌ or ⚠️ → that category's core question(s) from the template pool, only for the open part, made concrete for
+       this change.
+     Terminology always comes through tailored `[T]` questions.
+   - Info lines first, one per line: `_Id:_ <change-id> / <KEY> — to rename, write the new id and/or key in Notes
+     (until the first task)`, then `_Parent:_`, `_Overlap?_`, `_Assumed:_`. Then the questions, numbered from `Q1`,
+     worded in the user's language: the core questions asked, then ≤ 5 tailored ones from the description and the
+     scout facts (current behaviour to keep or change `[R]`, vocabulary clashes `[T]`, overlap `[R]`). No question
+     left → one: `Are the assumptions above right?` (hint: `_e.g. "yes" or "no: …"_`).
+   - **Round 1 carries no recommendations** and no accept-all line: each question gets a one-line `_e.g. "…"_` hint
+     that fits this change. The `_Assumed:_` lines are where Claude's assumptions show; nothing else is pre-filled.
    - The round ends with the template's Notes block (`### Notes — anything the questions missed, or a change to an
      earlier answer` + an empty `>` line).
 5. Chat (one or two lines):
@@ -153,12 +159,13 @@ Not initialized → per conventions (`/hitl:setup`), stop.
 3. `hitl-index brief <id> --kind plan --json`. No answer at all (`counts.answered` 0: no answer, no accept-all Y, no
    pending Notes) → interview.md §6 (`no answers yet`), END THE TURN. A round with only its Notes filled is processed.
    First processing run only: `## Description` is read once more (the user may have extended it).
-4. **Rename first** (`Q0`, or any later answer or Notes that renames the change id and/or key; allowed until the
-   change has its first task): `Q0` answered `Y` → `→ recorded: kept`; empty → carried like every `(needs its own Y)`
-   question (the accept-all line does not answer it); a bare `n` → `→ recorded: declined` (the name stays); a new id
-   and/or key → interview.md §6 Rename (`hitl-index spec key --check <KEY> --change <id>`, then
-   `hitl-index brief rename <id> [--to <new-id>] [--key <KEY>] --json`). A failed rename → `_Disc:_` with the CLI message and the next free key, the question carried; the rest of this run goes on
-   under the current name. After a rename use the new id and key everywhere.
+4. **Rename first** (Notes or any answer that renames the change id and/or key; allowed until the change has its
+   first task): a new id and/or key → interview.md §6 Rename (`hitl-index spec key --check <KEY> --change <id>`, then
+   `hitl-index brief rename <id> [--to <new-id>] [--key <KEY>] --json`). A failed rename → `_Disc:_` with the CLI
+   message and the next free key, the question carried; the rest of this run goes on under the current name. After a
+   rename use the new id and key everywhere. A brief written before 0.22 may hold `Q0` (keep the id and key?):
+   `Y` → `→ recorded: kept`; empty → carried like every `(needs its own Y)` question; a bare `n` →
+   `→ recorded: declined` (the name stays); a new id and/or key → the rename above.
 5. Process every pending question, then every pending Notes block (`rounds[].notes.pending`), per interview.md §6
    (answer grammar, decline answers, discussions `_Disc:_`, Notes, rename, scope change) —
    a question or discussion records nothing. Plan-specific: a design idea is parked (interview.md §8, `→ parked for design`); a correction of an
@@ -168,9 +175,9 @@ Not initialized → per conventions (`/hitl:setup`), stop.
    scope and Coverage.
 6. **Record** the settled answers per interview.md §7 — only `proposal.md`, `specs/<cap>/spec.md`, `glossary.md` —
    then `→ recorded: <ids>` under each question (after a blank line: never directly under a `>` line, interview.md
-   §4) and ` ✅` on the processed round. First processing run: write the
-   requirements the description and the answers state (a delta per capability that is clear: `> capability: … |
-   change: <id>` and `## Purpose` for a new capability; ids from `hitl-index spec next-id <id> --kind R`; each with ≥ 1
+   §4) and ` ✅` on the processed round. First processing run: write the requirements the description, the answers
+   and the round-1 `_Assumed:_` lines (unless Notes correct them) state (a delta per capability that is clear:
+   `> capability: … | change: <id>` and `## Purpose` for a new capability; ids from `hitl-index spec next-id <id> --kind R`; each with ≥ 1
    scenario, `hitl-index spec next-id --scenario <REQ-ID>`). A guess → `[NEEDS CLARIFICATION: …]` + a question in the
    next round. Recording rules:
    - EARS statement with exactly one `SHALL|MUST|SHOULD|MAY` and a named actor (ISO 29148 / INCOSE: singular,
@@ -201,7 +208,7 @@ Not initialized → per conventions (`/hitl:setup`), stop.
 
 ## 5. Close (in the brief)
 When the frontier is empty or the user answered `done` (unanswered questions → proposal `## Open questions` with
-their recommendation, marked `→ open question` in the brief; an unanswered `Q0` → `→ recorded: kept` instead, since
+their recommendation, marked `→ open question` in the brief; an unanswered old `Q0` → `→ recorded: kept` instead, since
 keeping the name needs no action):
 1. `hitl-index spec validate <id> --json`. Fix every error yourself and reword `BIZ_CODE_TOKEN` hits (max 3 loops);
    `TERM_AVOIDED` → write the glossary term it names.

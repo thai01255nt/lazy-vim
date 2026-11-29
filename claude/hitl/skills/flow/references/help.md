@@ -16,7 +16,8 @@ agree on *what* (plan) and *how* (design) before any code. After that you choose
 The spec gate (`/hitl:plan`) is never skipped. It is what the end-review checks against.
 **Brief files** (0.14): `/hitl:plan` and `/hitl:design` interview you in a file, not in chat:
 `.hitl/changes/<id>/plan-brief.md` / `design-brief.md`. Plan starts it with your description verbatim and round 1
-(change id and key, ~10 core questions with an example each, a few tailored ones). Write your answers on the `>` lines
+(0.22: only what the description and the code leave open, an example each; what Claude took without asking is an
+`_Assumed:_` line, the change id and key an `_Id:_` line: correct or rename either in Notes). Write your answers on the `>` lines
 (as much as you like), then run `/hitl:plan <id>` (or `/hitl:design <id>`) again: Claude records them, writes `_Disc:_`
 under any answer that was really a question, and appends the next round with a `_Rec:_` per question.
 `Y` accepts one recommendation; `Y` on the round's accept-all line accepts all of the round you left empty, except
@@ -147,6 +148,7 @@ still reads them in existing brief files.
 |---|---|
 | `_Rec:_` | the recommended answer or option; `Y` takes it |
 | `_Assumed:_` | a default Claude took without asking; say so if it is wrong |
+| `_Id:_` | plan round 1: the change id and key; write a new one in Notes to rename (until the first task) |
 | `_Tip:_` | an optional hint or suggestion |
 | `_Info:_` | a fact; nothing to do |
 | `_Next:_` | the next command to run |

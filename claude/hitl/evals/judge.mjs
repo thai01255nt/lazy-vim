@@ -41,14 +41,15 @@ function artefact(runDir, c) {
 
 const RUBRIC = {
   plan: `This is round 1 of a requirements interview (/hitl:plan) written into a brief file the user answers in an editor
-(plan-brief.md): the user's description verbatim, Q0 (keep the change id and key?), about ten core questions (one per
-coverage category, each with a one-line "e.g." hint and no recommendation) and up to five questions tailored to this
-change; plus a business-readable proposal draft (Why, What changes, Coverage table). The chat reply only points at the file.
+(plan-brief.md): the user's description verbatim, a Round 1 heading with the coverage line, an _Id:_ line (the change
+id and key), one _Assumed:_ line per coverage category that is clear or does not apply, a core question (one-line "e.g."
+hint, no recommendation) only for a missing or partial category, and up to five questions tailored to this change;
+plus a business-readable proposal draft (Why, What changes, Coverage table). The chat reply only points at the file.
 Criteria:
 1. question_sharpness — are the tailored questions and hints specific to this change, decision-oriented and non-redundant; do the hints help a non-technical user answer?
 2. hotspot_depth — do the tailored questions find the risky/uncertain parts (security, data, conflicts with current behaviour or the glossary)?
 3. spec_completeness — does the proposal draft capture everything the user said without inventing unrequested behaviour?
-4. format_correctness — business-readable (no code names), brief format (header, Description verbatim, Round 1, Q0, hints, empty answer lines), coverage table.`,
+4. format_correctness — business-readable (no code names), brief format (header, Description verbatim, Round 1 with coverage line, _Id:_ line, hints, empty answer lines), coverage table; no question the description or the code already answers, no _Assumed:_ line that invents behaviour.`,
   design: `This is a technical design written after the developer accepted every recommendation of round 1 of the design
 brief (Y on the accept-all line of design-brief.md, /hitl:design): decisions <KEY>-D<n> with alternatives, components,
 data model, contracts, test strategy, risks — module level, no function signatures — plus the brief marked as recorded

@@ -123,16 +123,16 @@ _Rec:_ split into several files of ≤ 10 000 rows.
   `> change | key | kind | status | round | updated` (status `open` while rounds run, `closing` once `## Close` is
   written, `done` after approval) and the `> next:` line. Update `round`, `status` and `updated` on every run.
 - **Round heading** `## Round <n>`; a finished round gets ` ✅` right after the number (`## Round 1 ✅`). Plan rounds
-  from 2 on carry the coverage line and the hotspots: `— Coverage: <categories> (_Hot_ <ids or topics>)` (category labels
+  carry the coverage line and, from round 2, the hotspots: `— Coverage: <categories> (_Hot_ <ids or topics>)` (category labels
   may be shortened). Design rounds: `— D: <KEY>-D1…<KEY>-D<k> settled · open: <n>`.
-- Info lines (`_Parent:_ …`, `_Overlap?_ …`, `_Assumed:_ …`, `_Parked:_ … (for /hitl:design)`, `_Forced:_ …`) go
-  right under the round heading, before the questions, one per line.
+- Info lines (`_Id:_ …` in plan round 1, `_Parent:_ …`, `_Overlap?_ …`, `_Assumed:_ …`, `_Parked:_ … (for
+  /hitl:design)`, `_Forced:_ …`) go right under the round heading, before the questions, one per line.
 - **Accept-all line** `Accept all recommendations of this round: >` under the heading of every round whose questions
   carry recommendations (not plan round 1). `Y` there accepts the `_Rec:_` of every question of that round
   whose answer is empty, except a **`(needs its own Y)` question**. A written answer always wins over accept-all.
 - **`(needs its own Y)` questions** act outside the brief, so only a `Y` (or another answer) under the question itself
   answers them; their heading ends with the visible text `(needs its own Y)`:
-  - `### Q0 …` — renames the change id and/or key (§6 Rename);
+  - `### Q0 …` (plan briefs before 0.22) — renames the change id and/or key (§6 Rename);
   - `### Q<n> _To <P>:_ …` — writes a note into another change P (`shared/other-changes.md` §3);
   - `### Q<n> _Needs spec:_ …` — applies a spec delta and its Impact classes (§8).
   - design: the test-strategy question when the risks name security, concurrency or data (its answer decides whether
@@ -154,8 +154,8 @@ _Rec:_ split into several files of ≤ 10 000 rows.
 - **Prose language**: the question text follows the user's language (English or Vietnamese); headings, tags,
   keywords (`Round`, `Accept all…`, `_Rec:_`, `→ recorded:`) stay English (the CLI parses them).
 - **Caps**: ≤ 7 questions per round; if more, take the ones that unblock the most. A question that depends on another
-  open question of the round goes to a later round. Exceptions: plan round 1 (Q0 + the core set + ≤ 5 tailored,
-  `skills/plan/SKILL.md` §3) and design round 1 (parked ideas + the core set + tailored, `skills/design/SKILL.md` §3).
+  open question of the round goes to a later round. Exceptions: plan round 1 (the core questions of the ❌/⚠️ categories + ≤ 5
+  tailored, `skills/plan/SKILL.md` §3) and design round 1 (parked ideas + the core set + tailored, `skills/design/SKILL.md` §3).
 - Plan questions use business words only (no code names, file paths, libraries). Design questions may name code.
 - **Chat output** of a run that writes a round: at most 3 lines — what was recorded (counts, e.g. `✅ recorded: 3
   requirements, 5 scenarios, 1 term`), `Round <n>: <k> questions in <path> (_Hot_ <m>)` and nothing else. Then END THE
@@ -214,7 +214,8 @@ one starting with `>`); a blank line ends the answer. Keywords, English and Viet
     `→ recorded: declined`.
   - Under the last question of the Close section: §9.
 - **Rename** (change id and/or key). Until the change has its first task (no task in `tasks.md`), the user may rename
-  the change id and/or key in `Q0` or in any later answer or Notes, in a plan or a design brief. A new key →
+  the change id and/or key in any answer or Notes (the `_Id:_` line of plan round 1 points there; `Q0` in older
+  briefs), in a plan or a design brief. A new key →
   `hitl-index spec key --check <KEY> --change <id>`; then `hitl-index brief rename <id> [--to <new-id>] [--key <KEY>]
   --json`. It moves the folder and rewrites the meta lines, every id with the old key in the change's own files
   (proposal, spec deltas, glossary delta, design.md, data-model, contracts, briefs, notes.md) and the `source:` of

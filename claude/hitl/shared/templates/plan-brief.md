@@ -7,7 +7,8 @@
      it here (_Disc:_) and asks again · deep <ID|topic> = dig deeper · done = stop asking. Vietnamese works too:
      được / đồng ý / ừ · không biết / chưa biết · không / để sau · xong.
      Notes (the last block of each round): anything the questions missed, or a change to an earlier answer
-     ("Q5: …" / "sửa Q5: …"). Description is read once, at the first run; after that new information goes into the
+     ("Q5: …" / "sửa Q5: …"), a correction of an _Assumed:_ line (what Claude took without asking), a new change id
+     or key (_Id:_ line). Description is read once, at the first run; after that new information goes into the
      Notes of the open round. Lines that start with → or _Disc:_ are Claude's; leave them as they are. -->
 
 # Plan brief — {change-id}
@@ -20,17 +21,15 @@
 {the user's description, verbatim. Extend it freely before the first /hitl:plan {change-id} run; after that, write new
 information in the Notes of the open round.}
 
-## Round 1
+## Round 1 — Coverage: {Scope ⚠️ · Actors — · Data ✅ · Rules ❌ · Edge ❌ · Integr — · NFR — · Terms ✅ · Success ❌}
+
+_Id:_ {change-id} / {KEY} — to rename, write the new id and/or key in Notes (until the first task)
 
 {_Parent:_ / _Overlap?_ / _Assumed:_ lines, if any — one per line, before the questions}
 
-### Q0 Change id and key: `{change-id}` / `{KEY}` — keep? (needs its own Y)
-
-Every id of this change starts with the key ({KEY}-R1, {KEY}-T1). A new id or key is possible until the change has
-its first task (later answers and Notes may rename it too); after that both are fixed.
-_Rec:_ keep `{change-id}` / `{KEY}`.
-
->
+<!-- Q1–Q10 below are the pool of core questions (Q1 Q2 Q9 Scope · Q3 Actors · Q4 Data · Q5 Rules · Q6 Edge ·
+     Q7 Integr · Q8 NFR · Q10 Success): ask only those of a ❌ or ⚠️ category, numbered from Q1, made concrete for this
+     change. A category that is clear or does not apply gets an _Assumed:_ line instead (skills/plan/SKILL.md §3.4). -->
 
 ### Q1 [R] What problem does this solve, and for whom?
 
@@ -92,8 +91,9 @@ _e.g. "month-end closing takes half a day instead of two"_
 
 >
 
-<!-- Q11–Q15: tailored questions from the description and the scout facts: current behaviour to keep or change [R],
-     a word that clashes with the glossary or the code [T], a possible overlap with another active change [R]. -->
+<!-- Then ≤ 5 tailored questions from the description and the scout facts: current behaviour to keep or change [R],
+     a word that clashes with the glossary or the code [T], a possible overlap with another active change [R].
+     No question left at all → one: "Are the assumptions above right?". -->
 
 ### Notes — anything the questions missed, or a change to an earlier answer
 
