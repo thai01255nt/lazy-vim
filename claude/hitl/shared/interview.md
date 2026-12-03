@@ -89,7 +89,8 @@ _e.g. "no Excel files"_
 
 > Why not Excel?
 
-_Disc:_ Excel files need an extra library; CSV opens in Excel too. Option 1: CSV only. Option 2: CSV and Excel.
+_Disc:_ CSV is enough here, because Excel opens CSV files too. Option 1: CSV only. Option 2: CSV and Excel, which
+needs an extra library.
 _Rec:_ CSV only.
 
 → carried to Round 2
@@ -107,7 +108,7 @@ Accept all recommendations of this round: >
 ### Q8 [R] _Hot_ What happens above 10 000 rows?
 
 <one context sentence; options if any>
-_Rec:_ split into several files of ≤ 10 000 rows.
+_Rec:_ Split the export into several files of at most 10 000 rows each.
 
 >
 
@@ -143,9 +144,10 @@ _Rec:_ split into several files of ≤ 10 000 rows.
   The parser recognises them from the heading (`ownY` in `hitl-index brief --json`) and never counts the accept-all
   `Y` as their answer: an empty answer under one is carried to the next round (same number) even when the round's
   accept-all line says `Y`.
-- **Question** `### Q<n> [TAG] [_Hot_] <title>`: then one context sentence (an id in it carries its title the first time,
-  Plain replies in `conventions.md`), options if any, then `_Rec:_ …` (or the Discussion Mode block, §5) or,
-  in plan round 1 only, a one-line `_e.g. "…"_` hint; then an empty `>` line for the answer. Word each question so
+- **Question** `### Q<n> [TAG] [_Hot_] <title>`: then one context sentence (an id in it carries its title the first
+  time), options if any, then `_Rec:_ …` (or the Discussion Mode block, §5) or, in plan round 1 only, a one-line
+  `_e.g. "…"_` hint; then an empty `>` line for the answer. All of it follows `conventions.md` § Plain replies and
+  § Readable prose. Word each question so
   "yes" accepts the recommendation. Numbers never restart: a new question takes the next free number of the file.
 - **Notes block** `### Notes — anything the questions missed, or a change to an earlier answer` with an empty `>`
   line ends every round (round 1 from the templates, and every round Claude appends) and the Close section (before
@@ -178,9 +180,9 @@ _Rec:_ split into several files of ≤ 10 000 rows.
   ✅ Pros: … ❌ Cons: …
   Option 2: <approach>
   ✅ Pros: … ❌ Cons: …
-  _Rec:_ Option 2 — reasoning: <tie to a requirement id or a fact with its source>
+  _Rec:_ Option 2, because <the reason, tied to a requirement id or a fact with its source>.
   ```
-- **Suggestion Mode** — a clear best practice exists: `_Rec:_ <answer> (<why, ≤ 10 words>)`.
+- **Suggestion Mode** — a clear best practice exists: `_Rec:_ <answer>, because <why>.`
 - The anti-hallucination rules of `conventions.md` apply (proven tech, official docs, "unknown" when unsure).
 
 ## 6. Answer grammar and processing
@@ -205,7 +207,8 @@ one starting with `>`); a blank line ends the answer. Keywords, English and Viet
   1. Record nothing for that question; it stays open.
   2. Under the user's answer, after a blank line, write `_Disc:_ <answer>`: answer the question directly first (a fact →
      look it up, never guess), then the options with pros/cons, one concrete example, what each choice changes, and
-     end with the updated `_Rec:_ …`. Never start a line of it with `>`; a blank line between it and the mark.
+     end with the updated `_Rec:_ …`, all per `conventions.md` § Readable prose. Never start a line of it with `>`; a
+     blank line between it and the mark.
   3. Carry the question into the next round with the **same number** (the updated recommendation); mark the old place
      `→ carried to Round <n>`.
 - This holds for a question written in the brief. A question asked in chat gets a chat answer only

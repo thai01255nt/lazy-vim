@@ -84,6 +84,8 @@ Project đã dùng hitl ≤ 0.12 (mã kiểu `T-12`, `D-1`, `ACC-R3`) → chạy
   ghi và hỏi lại ở vòng sau thì viết nó trong file. Bàn xong muốn sửa brief thì nói rõ: "update Q3", "sửa câu hỏi Q3",
   "thêm câu hỏi này vào brief" → Claude viết lại (hay thêm) câu đó trong vòng đang mở, không ghi nhận gì. Điều bạn
   khẳng định trong chat (không phải câu hỏi) vẫn vào Notes của vòng đang mở.
+- Câu trong brief (0.24): viết đầy đủ, ý chính trước, nhiều mục thì thành danh sách hay bảng; nội dung và độ dài
+  không đổi, không bỏ sót sự kiện hay điều chưa biết.
 - Plan tự dùng grilling, không cần gọi riêng `/hitl:grilling`.
 - Dòng `_Id:_` của vòng 1 là **id và key** của change (key 2–5 chữ in hoa, vd. `PWR` cho feat-password-reset). Muốn
   đổi thì viết id/key mới vào Notes (hay câu trả lời bất kỳ), tới khi change có task đầu tiên. Brief cũ còn câu `Q0`

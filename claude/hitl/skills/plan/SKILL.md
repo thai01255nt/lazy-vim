@@ -202,8 +202,8 @@ Not initialized → per conventions (`/hitl:setup`), stop.
    (other-changes.md §3; heading ends `(needs its own Y)`), and the `deep` menu question (deep.md) when asked for. A ✅ or — category asks nothing.
    Frontier empty, or the user answered `done` → §5.
 8. Else **append `## Round <n+1>`** (interview.md §4): heading with the coverage line and `_Hot_`, the accept-all line,
-   ≤ 7 questions, every one with `_Rec:_` (Discussion Mode when there are real business alternatives), and the
-   Notes block last.
+   ≤ 7 questions, every one with `_Rec:_` (Discussion Mode when there are real business alternatives; prose per
+   `conventions.md` § Readable prose), and the Notes block last.
    Update the header (`round`, `updated`). Chat ≤ 3 lines: `✅ recorded: <counts>` and
    `Round <n+1>: <k> questions in .hitl/changes/<id>/plan-brief.md (_Hot_ <m>)`. END THE TURN.
 

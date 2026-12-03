@@ -90,6 +90,20 @@ Khi plugin bật, `bin/hitl-index` nằm trên PATH của Bash tool. Ngoài Clau
 
 Bắt đầu trong một project: `/hitl:setup` (tạo `.hitl/`, dò lệnh test/lint/typecheck, index lần đầu).
 
+### Nâng cấp từ 0.23.0
+
+0.24.0: **câu Claude viết dễ đọc hơn, nội dung và độ dài không đổi.** Quy tắc mới ở `shared/conventions.md` § Readable prose, áp
+dụng cho câu hỏi và `_Rec:_`, `_Disc:_`, `_Assumed:_` trong brief, văn bản proposal, spec, design và câu trả lời trong
+chat:
+- **Câu đầy đủ, ý chính trước**: có chủ ngữ và động từ, nối ý bằng "vì", "nên", "nghĩa là" thay cho chuỗi `;`, `→`,
+  `·`; câu đầu nói quyết định hay câu trả lời, rồi lý do, chi tiết sau cùng.
+- **Danh sách và bảng**: từ 3 mục song song trở lên thì thành danh sách; mục có nhiều thuộc tính thì thành bảng. Id và
+  đường dẫn đặt cuối câu, tối đa hai cái mỗi câu.
+- **Độ chính xác đứng trước**: không quy tắc nào được bỏ một sự kiện, ràng buộc, trường hợp biên, id, con số, lý do
+  hay điều chưa biết; ⚠️ và "unknown" vẫn hiện như cũ. Giới hạn ≤ 3 dòng chat sau mỗi vòng không đổi.
+
+**Có cần migrate không:** không.
+
 ### Nâng cấp từ 0.22.0
 
 0.23.0: **câu hỏi trong chat được trả lời trong chat.** Khi một brief (plan, design, tasks, amend) đang mở, một câu hỏi

@@ -93,7 +93,7 @@ again before writing the next round.
    - tailored `[D]` questions: one per ADDED/MODIFIED `must` requirement whose HOW the core questions leave open
      (max 8), and the `[A]` questions.
    **Every question carries `_Rec:_`** (Suggestion Mode) or the Discussion Mode block (interview.md §5), tied
-   to a requirement id or a `## Context` fact. A core question that does not apply to this change (no stored data, no
+   to a requirement id or a `## Context` fact, written per `conventions.md` § Readable prose. A core question that does not apply to this change (no stored data, no
    interface) → leave it out and add the info line `_Assumed:_ no <topic> change (<why>)`.
    **Test strategy vs risks**: when the risks (the risk question's `_Rec:_`, a `## Risks` line or a Context fact) name
    `security`, `concurrency` or `data`, the test-seams question's `_Rec:_` says that `/hitl:tasks` refuses `none:` and

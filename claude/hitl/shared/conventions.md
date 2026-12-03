@@ -34,26 +34,55 @@ A step marked `GATE` is a real stop:
   same sentence (plan: ask a `[T]` question).
 - Precise words: avoid vague or overloaded words. A word that can be misread (another meaning in the codebase, in another
   field, or too general) → a more specific word, the standard's own term (e.g. RFC 9457 "problem details"), or a short
-  scope note. Mainly when a topic or term is first introduced; afterwards keep the settled words. One precise word or a
-  short scope note, never a longer explanation or an extra question.
+  scope note at the end of the sentence. Mainly when a topic or term is first introduced; afterwards keep the settled
+  words. One precise word or a short scope note, never a longer explanation or an extra question.
 - Terms stay English (they match code and test names); a Vietnamese reply is Vietnamese prose that uses the English term,
   e.g. "*Reset link* (đường dẫn đặt lại mật khẩu) hết hạn sau 30 phút".
-- Context first: one sentence on where we are and why, then the detail or the question.
+- Context first at a gate or in a status reply: one sentence on where we are and why, then the detail or the question.
+  An answer, a `_Rec:_` or a `_Disc:_` starts with its main point (Readable prose below).
 - An id is never alone in prose: on first mention add its title, `ACC-R4 (Lock after failed sign-ins)` (`ACC` is a
   change key here, not a capability: see Ids),
-  `PWR-D2 (hash the reset token)`, `F-1 (duplicate email accepted)`. Tables with a title column are fine.
-- Short sentences, one idea each, active voice, no new abbreviations (English: ASD-STE100 Simplified Technical English).
+  `PWR-D2 (hash the reset token)`, `F-1 (duplicate email accepted)`. Tables with a title column are fine. A sentence
+  that already says what the id is counts as its title: `the link expires after 30 minutes (PWR-BR1)`.
+- One idea per sentence, written as a full sentence; active voice; no new abbreviations (English: ASD-STE100
+  Simplified Technical English). Readable prose below says how.
 - Restate subagent text (scout facts, review findings) this way before it reaches the user; never paste it.
 - `?`, `wait`, `hả`, `giải thích`, `không hiểu` at any gate → re-pitch your last message this way (more context, not fewer
   words), then repeat the same gate question. It is not an answer to the gate.
+
+## Readable prose
+Applies to the content Claude writes for a developer or a business reader: brief questions, `_Rec:_`, `_Disc:_`,
+`_Assumed:_`, proposal, spec and design prose, chat answers. The chat-length limits of a run (≤ 3 lines after a round)
+stay as they are. These rules change how a sentence is built, not how much is said. **Accuracy comes first**: they
+never drop a fact, constraint, edge case, id, number, reason, trade-off or unknown. When a rule and accuracy conflict, accuracy wins.
+- **Main point first.** The first sentence states the decision or the answer, the next says why, and details come last.
+- **Full sentences.** Each sentence has a subject and a verb. Join ideas with "because", "so", "which means" ("vì",
+  "nên", "nghĩa là"), not with chains of `;`, `→` or `·`. Those symbols belong in lists and tables only.
+- **Lists and tables.** Three or more parallel items → a list whose items share one sentence shape. Items with several
+  attributes (error kind, HTTP status, gRPC code) → a table.
+- **References at the end.** Ids, paths and scope notes go at the end of a sentence, not in the middle; at most two
+  per sentence.
+- No filler. No hedging where there is evidence, but missing evidence still shows as ⚠️, "unknown" or a question.
+
+Not `_Rec:_ must: that stack; new runtime deps cel-expr-python (Q2) and grpcio-status (rich gRPC errors, Q10); must
+not: change src/repositories/postgres.py; no ORM models.` but:
+```
+_Rec:_ Keep the current stack and add only these dependencies:
+
+- Runtime: `cel-expr-python` to parse filters (Q2), and `grpcio-status` to send detailed gRPC errors (Q10).
+- Dev: `testcontainers[postgres]` and `httpx` for the integration tests (Q11).
+
+Do not change the generic repository, because RESC-D1 keeps it as it is (`src/repositories/postgres.py`). Do not add
+ORM models.
+```
 
 ## Chat while a brief is open
 A plan, design, tasks or amend brief of the change is open (header `status: open` or `closing`). The user writes in
 chat, or after the change id on the command line (`/hitl:<skill> <id> <text>`). These rules come before the skill's
 steps:
 - **A question → a chat answer only.** A question: the test of `interview.md` §6 "A question is never an answer" (it
-  asks, why, what if, "tại sao", "khác gì", "nghĩa là gì", "nếu … thì sao", or a doubt). Answer as in Plain replies:
-  the answer first (a fact → look it up), the options with pros/cons when there are any, the current `_Rec:_`. The
+  asks, why, what if, "tại sao", "khác gì", "nghĩa là gì", "nếu … thì sao", or a doubt). Answer as in Plain replies
+  and Readable prose: the answer first (a fact → look it up), the options with pros/cons when there are any, the current `_Rec:_`. The
   brief file stays as it is: no `>` line, no `_Disc:_`, no mark, no round, no header change. Nothing is recorded and
   the round is not processed. The last line: `Answer in <brief path>, then run <the command of its next: line>.`
   END THE TURN.

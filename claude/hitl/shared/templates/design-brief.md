@@ -31,7 +31,7 @@ Accept all recommendations of this round: >
 ### Q{n} [D] Technology constraints: what must be used, and what must not?
 
 {context sentence: what the code and docs use today (from ## Context)}
-_Rec:_ {answer} ({why, ≤ 10 words})
+_Rec:_ {the answer as a full sentence}, because {why}.
 
 >
 
@@ -84,7 +84,7 @@ _Rec:_ {answer}
 ### Q{n} [D] How is {REQ-ID} ({title}) built?
 Option 1: … ✅ Pros: … ❌ Cons: …
 Option 2: … ✅ Pros: … ❌ Cons: …
-_Rec:_ Option 2 — reasoning: {tie to a requirement id or a ## Context fact}
+_Rec:_ Option 2, because {the reason, tied to a requirement id or a ## Context fact}.
 >
 -->
 
