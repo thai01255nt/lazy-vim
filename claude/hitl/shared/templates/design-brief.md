@@ -5,8 +5,8 @@
      under themselves · Y under one question = take its recommendation · ? or "don't know" = keep it open with the
      recommendation · n + what you want instead = that is your answer · n + "later" = postponed (an open question)
      · n alone = Claude asks what it should be instead · a question or a doubt instead of an answer = Claude answers
-     it here (_Disc:_) and asks again · done = stop asking. Vietnamese works too: được / đồng ý / ừ · không biết /
-     chưa biết · không / để sau · xong.
+     it here (_Disc:_) and asks again (a question asked in chat gets a chat answer only) · done = stop asking.
+     Vietnamese works too: được / đồng ý / ừ · không biết / chưa biết · không / để sau · xong.
      Notes (the last block of each round): anything the questions missed, or a change to an earlier answer
      ("Q5: …" / "sửa Q5: …"). Description is read once, at the first run; after that new information goes into the
      Notes of the open round. Lines that start with → or _Disc:_ are Claude's; leave them as they are. -->

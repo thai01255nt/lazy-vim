@@ -153,9 +153,10 @@ Not initialized → per conventions (`/hitl:setup`), stop.
    write it now from the current state: `## Description` = the proposal's Why and What changes (one line
    `(from the proposal)` first), `## Round 1` = the current open frontier (open questions, coverage gaps, hotspots) in
    the round format of later rounds (recommendations, accept-all line); chat `Brief ready: …` and END THE TURN.
-2. Text after the id (new information) → write it into the Notes of the open round (a new `>` line; the Close
-   section's Notes when the header says `status: closing`), never into `## Description`. If the header says
-   `status: closing`, go to §6 now; otherwise continue with step 3.
+2. Text after the id: a question → a chat answer only; text that is only a question changes nothing and ends the turn
+   (`conventions.md` "Chat while a brief is open"). A statement (new information) → write it into the Notes of the
+   open round (a new `>` line; the Close section's Notes when the header says `status: closing`), never into
+   `## Description`. If the header says `status: closing`, go to §6 now; otherwise continue with step 3.
 3. `hitl-index brief <id> --kind plan --json`. No answer at all (`counts.answered` 0: no answer, no accept-all Y, no
    pending Notes) → interview.md §6 (`no answers yet`), END THE TURN. A round with only its Notes filled is processed.
    First processing run only: `## Description` is read once more (the user may have extended it).

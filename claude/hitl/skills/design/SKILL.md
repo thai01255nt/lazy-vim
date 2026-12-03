@@ -102,7 +102,8 @@ again before writing the next round.
 5. Chat: `Design brief ready: .hitl/changes/<id>/design-brief.md — answer, then /hitl:design <id>`. END THE TURN.
 
 ## 4. Later runs: read the answers, record, next round `[D]`
-1. Text after the id → into the Notes of the open round (or of the Close section), never into `## Description`.
+1. Text after the id: a question → a chat answer only, the brief unchanged (`conventions.md` "Chat while a brief is
+   open"); a statement → into the Notes of the open round (or of the Close section), never into `## Description`.
    If the header says `status: closing`, go to §6; else continue. `hitl-index brief <id> --kind design --json`; no answer at all (`counts.answered` 0:
    no answer, no accept-all Y, no pending Notes) → interview.md §6 (`no answers yet`), END THE TURN. A round with only
    its Notes filled is processed. `## Description` is read at the first processing run only.

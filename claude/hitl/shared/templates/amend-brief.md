@@ -3,8 +3,8 @@
      (_Rec:_) of every question of the round you left empty (an answer you write still wins), except questions marked
      "(needs its own Y)" · Y under one question = take its recommendation · ? or "don't know" = keep it open with the
      recommendation · n + what you want instead = that is your answer · a question or a doubt instead of an answer =
-     Claude answers it here (_Disc:_) and asks again · done = stop asking. Vietnamese works too: được / đồng ý / ừ ·
-     không biết · không / để sau · xong.
+     Claude answers it here (_Disc:_) and asks again (a question asked in chat gets a chat answer only) · done = stop
+     asking. Vietnamese works too: được / đồng ý / ừ · không biết · không / để sau · xong.
      Notes (the last block of each round): anything the questions missed, or a change to an earlier answer.
      "Where the change stands" and "Affected" are written by hitl-index amend start (facts, not questions).
      Lines that start with → or _Disc:_ are Claude's; leave them as they are. -->

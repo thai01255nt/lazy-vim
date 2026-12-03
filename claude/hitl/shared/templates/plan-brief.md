@@ -4,8 +4,9 @@
      "(needs its own Y)": they act outside this brief and take only a Y under themselves · ? or "don't know" =
      Claude recommends and asks again · n + what you want instead = that is your answer · n + "later" = postponed ·
      n alone = Claude asks what it should be instead · a question or a doubt instead of an answer = Claude answers
-     it here (_Disc:_) and asks again · deep <ID|topic> = dig deeper · done = stop asking. Vietnamese works too:
-     được / đồng ý / ừ · không biết / chưa biết · không / để sau · xong.
+     it here (_Disc:_) and asks again (a question asked in chat gets a chat answer only) · deep <ID|topic> = dig
+     deeper · done = stop asking. Vietnamese works too: được / đồng ý / ừ · không biết / chưa biết · không / để sau ·
+     xong.
      Notes (the last block of each round): anything the questions missed, or a change to an earlier answer
      ("Q5: …" / "sửa Q5: …"), a correction of an _Assumed:_ line (what Claude took without asking), a new change id
      or key (_Id:_ line). Description is read once, at the first run; after that new information goes into the

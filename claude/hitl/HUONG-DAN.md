@@ -77,8 +77,13 @@ Project đã dùng hitl ≤ 0.12 (mã kiểu `T-12`, `D-1`, `ACC-R3`) → chạy
   của mọi câu bạn để trống trong vòng, trừ câu có chữ `(needs its own Y)` (đổi tên change, ghi note sang change khác,
   thêm spec từ design: phải gõ `Y` ngay dưới câu đó); `n` kèm điều bạn muốn = câu trả lời, `n` kèm "để sau" = hoãn,
   `n` trơn = Claude hỏi lại muốn thế nào (_Disc:_);
-  `?`/`không biết` = Claude gợi ý và hỏi lại; viết một câu hỏi = Claude trả lời ngay dưới đó (_Disc:_) rồi hỏi lại;
-  `deep <ID>` = đào sâu; `xong`/`done` = thôi hỏi. Duyệt spec cũng trong file: câu cuối `Approve the spec? (Y/n)`.
+  `?`/`không biết` = Claude gợi ý và hỏi lại; viết một câu hỏi trong file = Claude trả lời ngay dưới đó (_Disc:_) rồi
+  hỏi lại; `deep <ID>` = đào sâu; `xong`/`done` = thôi hỏi. Duyệt spec cũng trong file: câu cuối `Approve the spec? (Y/n)`.
+- **Hỏi nhanh trong chat** (0.23): khi brief đang mở, hỏi trong chat (vd. "Q3 nghĩa là gì?", hay
+  `/hitl:plan <id> tại sao Q5 đề xuất X?`) → Claude chỉ trả lời trong chat, không đụng tới file brief. Muốn câu hỏi được
+  ghi và hỏi lại ở vòng sau thì viết nó trong file. Bàn xong muốn sửa brief thì nói rõ: "update Q3", "sửa câu hỏi Q3",
+  "thêm câu hỏi này vào brief" → Claude viết lại (hay thêm) câu đó trong vòng đang mở, không ghi nhận gì. Điều bạn
+  khẳng định trong chat (không phải câu hỏi) vẫn vào Notes của vòng đang mở.
 - Plan tự dùng grilling, không cần gọi riêng `/hitl:grilling`.
 - Dòng `_Id:_` của vòng 1 là **id và key** của change (key 2–5 chữ in hoa, vd. `PWR` cho feat-password-reset). Muốn
   đổi thì viết id/key mới vào Notes (hay câu trả lời bất kỳ), tới khi change có task đầu tiên. Brief cũ còn câu `Q0`

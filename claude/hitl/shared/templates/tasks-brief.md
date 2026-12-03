@@ -4,7 +4,8 @@
      "## Tasks" is generated from tasks.md each round (`hitl-index tasks gate … --write`); edit tasks.md, not the list.
      A bullet under "Needs your eye" with a `>` line asks you something; "(needs its own Y)" = only a Y under it counts.
      The approval counts only when the set is still what this round showed; otherwise you get a new round that lists
-     what changed. A Y typed in chat is not an answer. Lines that start with → or _Disc:_ are Claude's. -->
+     what changed. A Y typed in chat is not an answer; a question in chat gets a chat answer only (write it in Notes
+     to have it answered here). Lines that start with → or _Disc:_ are Claude's. -->
 
 # Tasks brief — {change-id | quick-<slug>}
 

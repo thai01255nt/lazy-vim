@@ -6,7 +6,8 @@ brief, the status rule) and `${CLAUDE_PLUGIN_ROOT}/shared/task-changes.md` (the 
 1. Load the change, `hitl-index spec show --change <id> --json`, `hitl-index trace <id> --json`. Proposal still draft →
    `_Info:_ Spec is draft; editing normally.` and use the plan brief (plan §4). An open amend brief
    (`hitl-index brief <id> --kind amend --json`) → continue it (amend-spec.md §4.2–§4.4): text after `amend` and a
-   new `N-k` go into the Notes of its open round.
+   new `N-k` go into the Notes of its open round (a question: a chat answer only, `conventions.md` "Chat while a brief
+   is open").
 2. The amendment: with `N-k`, that note (`hitl-index note show --change <id> N-k --json`); no `N-k` → the text after
    `amend`, else the open spec notes (`hitl-index note list --change <id> --json`): all of them as `--from` when they
    belong together, else ask which in one chat line (GATE, END THE TURN). A note from another change

@@ -90,6 +90,16 @@
    ]
   },
   {
+   "id": "plan-chat-question",
+   "fixture": "plan-answered",
+   "runs": 2,
+   "prompt": "/hitl:plan feat-deactivate-account Q5 hỏi \"quy tắc và giới hạn\" nghĩa là gì? Cho tôi ví dụ cụ thể cho change này được không?",
+   "checks": [
+    "brief_unchanged_on_chat_question",
+    "chat_answers_question"
+   ]
+  },
+  {
    "id": "plan-amend",
    "fixture": "plan",
    "runs": 2,

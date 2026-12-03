@@ -44,7 +44,8 @@ Arguments: `$ARGUMENTS`
     human may change it; you may raise it, never lower it or drop a reason (the hook refuses, `TASKS_RISK_LOWERED`:
     ask the human to edit tasks.md). Adding or dropping tasks, ACs, symbols or the test plan → an update.
   `<change-id> update [<what>]` (from `/hitl:go`, a note's apply command or an amend route) is the same; `<what>` is the
-  work to add. While a round of the tasks brief is open, `<what>` goes into the Notes of that round instead (then §6 Run).
+  work to add. While a round of the tasks brief is open, `<what>` goes into the Notes of that round instead (then §6
+  Run); a question there, or in chat, gets a chat answer only (`conventions.md` "Chat while a brief is open").
   Update rules (`shared/task-changes.md`):
   - keep existing task ids, statuses and checkboxes; never renumber or reuse an id;
   - per task state: a `todo` task is edited in place, or dropped (listed `drop after Y`; `hitl-index tasks drop` runs

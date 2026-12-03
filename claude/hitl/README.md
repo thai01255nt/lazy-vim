@@ -90,6 +90,18 @@ Khi plugin bật, `bin/hitl-index` nằm trên PATH của Bash tool. Ngoài Clau
 
 Bắt đầu trong một project: `/hitl:setup` (tạo `.hitl/`, dò lệnh test/lint/typecheck, index lần đầu).
 
+### Nâng cấp từ 0.22.0
+
+0.23.0: **câu hỏi trong chat được trả lời trong chat.** Khi một brief (plan, design, tasks, amend) đang mở, một câu hỏi
+gõ trong chat (hay sau id: `/hitl:plan <id> Q3 nghĩa là gì?`) chỉ được trả lời trong chat: Claude không ghi nó vào
+Notes, không viết `_Disc:_`, không chạy vòng, không sửa file. Dòng cuối nhắc trả lời trong file rồi chạy lại lệnh.
+- Câu hỏi viết trong file brief (dưới câu trả lời hay trong Notes) vẫn như cũ: `_Disc:_` rồi hỏi lại ở vòng sau.
+- Muốn đưa kết quả thảo luận vào brief thì nói rõ: "update Q3", "sửa câu hỏi Q3", "thêm câu hỏi này vào brief". Claude
+  viết lại Q3 (hay thêm câu mới) trong vòng đang mở, giữ số và các dòng `>` bạn đã viết, không ghi nhận gì.
+- Một điều bạn khẳng định trong chat (không phải câu hỏi) vẫn vào Notes của vòng đang mở như trước.
+
+**Có cần migrate không:** không.
+
 ### Nâng cấp từ 0.21.2
 
 0.22.0: **vòng 1 của plan brief chỉ hỏi chỗ còn thiếu.** Trước khi viết vòng 1, Claude cho mỗi nhóm độ phủ một trạng

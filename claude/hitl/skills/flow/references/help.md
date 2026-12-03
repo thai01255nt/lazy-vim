@@ -27,6 +27,10 @@ what instead. `?` / `không biết` keeps it open, `deep <ID>` digs deeper, `don
 change has its first task you may rename its id or key and change its scope in any answer or Notes. Each round
 (and `## Close`) ends with a **Notes** block: write there what the questions missed, or a change to an earlier answer (`Q5: …`); after the first run new information goes
 there, not into Description. Approval is the last question of the file's `## Close`.
+**Chat while a brief is open** (0.23): a question in chat (or after the id: `/hitl:plan <id> Q3 nghĩa là gì?`) gets a
+chat answer only; the brief stays as it is. A question written in the brief gets a `_Disc:_` and is carried. A
+statement in chat goes into the Notes of the open round. "update Q3" / "sửa câu hỏi Q3" / "thêm câu hỏi này vào brief"
+→ Claude rewrites or adds a question in the open round and records nothing.
 **Tasks brief** (0.21, a short list since 0.21.1): `/hitl:tasks` writes tasks.md (draft), then `tasks-brief.md` (a
 quick file: `.hitl/tasks/quick-<slug>-brief.md`, continue with `/hitl:tasks <QKEY>`): the tasks in build order, a
 table generated from tasks.md (0.21.2), one row each: `#` (✅ done, `dropped`), id, title, `After` (its blockers),

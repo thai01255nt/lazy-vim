@@ -31,7 +31,8 @@ implementation detail that changes no requirement, scenario or decision (plain a
 | `brief` | anything else: a behaviour, contract, scenario or requirement change; a task-level id with a behaviour class (a spec gap); no ids yet; an amend brief of the change is already open | the amend brief (§4) |
 
 One amend brief may be open per change; while it is open, every new amendment of that change goes into it (as Notes of
-its open round, interview.md §6), and `/hitl:plan <id>` or `/hitl:design <id>` continues it.
+its open round, interview.md §6), and `/hitl:plan <id>` or `/hitl:design <id>` continues it. A question about it in chat
+gets a chat answer only (`conventions.md` "Chat while a brief is open").
 
 ## 2. The chat gate (route `chat · gate`, and the callers' quick path)
 

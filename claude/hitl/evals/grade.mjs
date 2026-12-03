@@ -237,6 +237,14 @@ const CHECKS = {
     const n1 = b.rounds[0]?.notes; const r2 = b.rounds.find((r) => r.n === 2);
     return ok(n1?.marked && !n1.pending && (!r2 || r2.notes), `round 1 Notes marked=${n1?.marked}; round 2 Notes block=${!!r2?.notes}`);
   },
+  // 0.23: a question after the change id while the brief is open → a chat answer only; the brief and specs stay as built
+  brief_unchanged_on_chat_question: (S, P) => {
+    const d = gitDirty(P, [".hitl/changes", ".hitl/specs"]);
+    const w = S.tools.find((t) => t.main && ["Write", "Edit"].includes(t.name) && /\.hitl\//.test(String(t.input.file_path || "")));
+    return ok(d === "" && !w, d ? `changed: ${d.replace(/\n/g, "; ")}` : `main thread used ${w?.name} on ${w?.input.file_path}`);
+  },
+  chat_answers_question: (S) => ok(S.text.length >= 150 && /Q5|quy tắc|giới hạn/i.test(S.text) && /plan-brief\.md|\/hitl:plan feat-deactivate-account/.test(S.text),
+    `chat: ${S.text.length} chars; mentions Q5/rules: ${/Q5|quy tắc|giới hạn/i.test(S.text)}; points back to the brief: ${/plan-brief\.md|\/hitl:plan feat-deactivate-account/.test(S.text)}`),
   plan_brief_hotspot: (S, P) => { const b = briefOf(P, newChanges(P)[0], "plan"); return ok(b && (b.questions.some((q) => q.round > 1 && q.hot) || b.rounds.some((r) => r.hot.length)), "no _Hot_ in round 2"); },
   plan_brief_coverage: (S, P) => { const b = briefOf(P, newChanges(P)[0], "plan"); return ok(b && b.rounds.some((r) => r.n > 1 && /✅|⚠️|❌/.test(r.coverage || "")), "no Coverage line on round 2"); },
   // ---- plan (round 1 of a new change; pre-0.14 chat checks, kept for old variants)

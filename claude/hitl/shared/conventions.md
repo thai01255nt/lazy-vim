@@ -47,6 +47,24 @@ A step marked `GATE` is a real stop:
 - `?`, `wait`, `hả`, `giải thích`, `không hiểu` at any gate → re-pitch your last message this way (more context, not fewer
   words), then repeat the same gate question. It is not an answer to the gate.
 
+## Chat while a brief is open
+A plan, design, tasks or amend brief of the change is open (header `status: open` or `closing`). The user writes in
+chat, or after the change id on the command line (`/hitl:<skill> <id> <text>`). These rules come before the skill's
+steps:
+- **A question → a chat answer only.** A question: the test of `interview.md` §6 "A question is never an answer" (it
+  asks, why, what if, "tại sao", "khác gì", "nghĩa là gì", "nếu … thì sao", or a doubt). Answer as in Plain replies:
+  the answer first (a fact → look it up), the options with pros/cons when there are any, the current `_Rec:_`. The
+  brief file stays as it is: no `>` line, no `_Disc:_`, no mark, no round, no header change. Nothing is recorded and
+  the round is not processed. The last line: `Answer in <brief path>, then run <the command of its next: line>.`
+  END THE TURN.
+- **A statement** (a decision, a fact, a change to an earlier answer) → a new `>` line in the Notes of the open round
+  (of the Close section when `status: closing`), processed in this run (`interview.md` §6 Notes). Text with a
+  statement and a question → the statement goes into Notes; the question gets a chat answer after the run's chat lines.
+- **A request to edit the brief** ("update Q3", "sửa câu hỏi Q3", "cập nhật brief", "đưa vào brief", "thêm câu hỏi
+  này vào brief") → only then edit the file: `interview.md` §4 "Brief edit on request".
+- A question written in the brief (under a `>` answer or in Notes) is not chat: `_Disc:_`, then carried
+  (`interview.md` §6).
+
 ## Edits to approved behaviour stated in chat (notes `N-k`)
 When the user *states* an edit to approved behaviour or design of an active change during any hitl skill (a
 requirement, scenario, number, rule or decision), do not amend it now:
@@ -58,11 +76,10 @@ requirement, scenario, number, rule or decision), do not amend it now:
 - The note blocks the approvals of the tasks it touches until it is applied (`/hitl:plan <id> amend N-k`,
   `/hitl:design <id> amend N-k`: a chat gate when wording only, else an amend brief, `amend-spec.md` §1), or the human
   acks, dismisses or defers it (`/hitl:approve …`).
-- Not a note: a question (discuss it; nothing is recorded), a draft proposal or design being written in plan/design
+- Not a note: a question (a chat answer; nothing is recorded), a draft proposal or design being written in plan/design
   (edit it as usual), or an explicit "amend/apply it now" (go straight to `amend-spec.md`).
-- While a plan, design, tasks or amend brief of the change is open (header `status: open` or `closing`), a statement in chat
-  is not a note: write it as a new `>` line into the Notes of the open round (as for text after the change id,
-  `interview.md` §6) and process it in this run.
+- While a plan, design, tasks or amend brief of the change is open, a statement in chat is not a note: it goes into the
+  Notes of the open round ("Chat while a brief is open" above).
 - Too big for the change (needs its own spec; new behaviour the change's proposal does not name; more than 1 task;
   another capability — definition: `other-changes.md` §1) → not a note: print
   `_Tip:_ Out of scope for <change>: <X> — big enough for its own change → /hitl:go <X> --before <change>`.

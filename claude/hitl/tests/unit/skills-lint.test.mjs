@@ -134,7 +134,13 @@ test("churn (0.9): capture rule next to Plain replies, Impact block, approve for
   const cap = conv.split("## Edits to approved behaviour stated in chat (notes `N-k`)")[1].split(/^## /m)[0];
   assert.match(cap, /_Note_ for <change>, refs <ids \(titles\)>\? \(Y\/n\)/);
   assert.match(cap, /hitl-index note add --change/);
-  assert.match(cap, /a question \(discuss it; nothing is recorded\)/);
+  assert.match(cap, /a question \(a chat answer; nothing is recorded\)/);
+  // 0.23: a question in chat while a brief is open gets a chat answer only; the rule sits before the note rule
+  const chat = conv.split("## Chat while a brief is open")[1].split(/^## /m)[0];
+  assert.ok(conv.indexOf("## Chat while a brief is open") < conv.indexOf("## Edits to approved behaviour stated in chat"));
+  assert.match(chat, /\*\*A question → a chat answer only\.\*\*/);
+  assert.match(chat, /no `>` line, no `_Disc:_`, no mark, no round, no header change/);
+  assert.match(read("shared/interview.md"), /\*\*Brief edit on request\*\*/);
   assert.match(cap, /explicit "amend\/apply it now" \(go straight to `amend-spec\.md`\)/);
   assert.match(conv, /Edit `\.hitl\/changes\/\*\/notes\.md`/);
   const amend = read("shared/amend-spec.md");

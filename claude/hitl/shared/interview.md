@@ -151,6 +151,15 @@ _Rec:_ split into several files of ≤ 10 000 rows.
   line ends every round (round 1 from the templates, and every round Claude appends) and the Close section (before
   its last question). It is the place for free text after the first run: `## Description` is the initial description
   only (editable until the first run, read once then); later information goes into the Notes of the open round.
+- **Brief edit on request**: only when the user asks in chat to change the brief ("update Q3", "sửa câu hỏi Q3",
+  "cập nhật brief", "đưa vào brief", "thêm câu hỏi này vào brief"), usually after a chat answer
+  (`conventions.md` "Chat while a brief is open"). Edit the open round in place:
+  - Q<n> is in the open round → rewrite its body, options and `_Rec:_`; keep its number, its place and every `>` line
+    the user wrote.
+  - a new topic, or Q<n> only in a processed round (heading ` ✅`) → a new question in the open round, the next free
+    number, before the Notes block (it names Q<n> when it follows from it). Tasks brief: a `## Needs your eye` bullet.
+  - It is not an answer: record nothing; no `_Disc:_`, no mark, no new round; in the header change only `updated`.
+  - Chat: one line on what changed (`Q3 rewritten in <path>: _Rec:_ …`). END THE TURN.
 - **Prose language**: the question text follows the user's language (English or Vietnamese); headings, tags,
   keywords (`Round`, `Accept all…`, `_Rec:_`, `→ recorded:`) stay English (the CLI parses them).
 - **Caps**: ≤ 7 questions per round; if more, take the ones that unblock the most. A question that depends on another
@@ -199,6 +208,8 @@ one starting with `>`); a blank line ends the answer. Keywords, English and Viet
      end with the updated `_Rec:_ …`. Never start a line of it with `>`; a blank line between it and the mark.
   3. Carry the question into the next round with the **same number** (the updated recommendation); mark the old place
      `→ carried to Round <n>`.
+- This holds for a question written in the brief. A question asked in chat gets a chat answer only
+  (`conventions.md` "Chat while a brief is open").
 - Not sure whether a reply is an answer or a question → treat it as a question (`_Disc:_ You mean <answer>, right?`) and
   carry it. Never record a guess.
 - **Decline answers** (`n`, `no`, `không`, `ko`). The parser classifies a bare one as `decline` for its counts; the
@@ -252,8 +263,10 @@ one starting with `>`); a blank line ends the answer. Keywords, English and Viet
     decision recorded from Q5 in place (before approval; after approval it is an amend, `shared/amend-spec.md`, as
     today), mark `→ recorded: <ids> (changed)`.
   - A design idea in a plan brief → parked (§8), `→ parked for design`.
-- Text after the change id on the command line (`/hitl:plan <id> <text>`, `/hitl:design <id> <text>`) → write it into
-  the Notes of the open round (as a new `>` line), then process it like Notes. Never into `## Description`.
+- Text after the change id on the command line (`/hitl:plan <id> <text>`, `/hitl:design <id> <text>`, tasks, amend):
+  a statement → write it into the Notes of the open round (as a new `>` line), then process it like Notes. Never into
+  `## Description`. A question → a chat answer only; text that is only a question changes nothing in the brief and
+  ends the turn (`conventions.md` "Chat while a brief is open").
 - A run with no answer at all (every `>` empty, no accept-all Y, no pending Notes; `hitl-index brief` `counts.answered`
   is 0) → change nothing: print `Round <n> in <path> has no answers yet.` and END THE TURN. A round with only its
   Notes filled is processed: the empty questions are carried.
