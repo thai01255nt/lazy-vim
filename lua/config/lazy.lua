@@ -20,7 +20,8 @@ require("lazy").setup({
       "LazyVim/LazyVim",
       import = "lazyvim.plugins",
       opts = {
-        colorscheme = "nord",
+        colorscheme = "rose-pine-dawn",
+        -- colorscheme = "nord",
         -- colorscheme = "solarized-osaka",
         -- colorscheme = "tokyonight",
         -- sv,
@@ -40,7 +41,7 @@ require("lazy").setup({
     lazy = false,
     version = false,
   },
-  install = { colorscheme = { "tokyonight", "habamax" } },
+  install = { colorscheme = { "rose-pine-dawn", "habamax" } },
   checker = { enabled = true },
   performance = {
     rtp = {

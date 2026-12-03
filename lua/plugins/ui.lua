@@ -56,7 +56,9 @@ return {
     pin = true,
     opts = {
       timeout = 2000,
-      background_colour = "#000000",
+      -- Normal has no bg (transparent), so notify needs a colour to fade from:
+      -- rose-pine-dawn's base. Use a dark colour again with a dark theme.
+      background_colour = "#faf4ed",
     },
   },
 }

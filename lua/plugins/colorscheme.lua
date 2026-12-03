@@ -41,7 +41,30 @@ return {
   {
     "nordtheme/vim",
     pin = true,
+    lazy = true,
+  },
+  {
+    "rose-pine/neovim",
+    name = "rose-pine",
     lazy = false,
     priority = 1000,
+    opts = {
+      variant = "dawn",
+      dark_variant = "main",
+      styles = { transparency = true },
+      -- rose-pine italicises every variable and attribute, which in Python is most
+      -- of the file. Keep italics for comments, parameters and self/cls only.
+      highlight_groups = {
+        ["@variable"] = { italic = false },
+        ["@property"] = { italic = false },
+      },
+    },
+  },
+  -- Fewer colours than rose-pine: contrast and bold/italic instead of hues.
+  -- Light variants: zenbones, forestbones, seoulbones, rosebones, tokyobones, neobones.
+  {
+    "zenbones-theme/zenbones.nvim",
+    dependencies = { "rktjmp/lush.nvim" },
+    lazy = true,
   },
 }
