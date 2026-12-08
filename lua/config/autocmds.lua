@@ -30,11 +30,14 @@ local function set_transparency()
   ]])
 end
 
--- Transparent background: the terminal's colour shows through nvim, so the terminal
--- theme must match the nvim theme (light terminal for rose-pine-dawn / zenbones).
+-- Transparent background (vim.g.transparent_background, options.lua): the terminal's
+-- colour shows through nvim, so the terminal theme must match the nvim theme.
+-- Off: every colorscheme paints its own background.
 -- Re-applied on every :colorscheme, so switching themes keeps it.
-set_transparency()
-vim.api.nvim_create_autocmd("ColorScheme", { callback = set_transparency })
+if vim.g.transparent_background then
+  set_transparency()
+  vim.api.nvim_create_autocmd("ColorScheme", { callback = set_transparency })
+end
 
 -- Diff highlights: nord defines DiffAdd/Delete/Change/Text as `inverse` (solid
 -- accent background, text recoloured dark). Replace with a faint tint of the accent

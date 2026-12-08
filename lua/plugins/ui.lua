@@ -56,9 +56,9 @@ return {
     pin = true,
     opts = {
       timeout = 2000,
-      -- Normal has no bg (transparent), so notify needs a colour to fade from:
-      -- rose-pine-dawn's base. Use a dark colour again with a dark theme.
-      background_colour = "#faf4ed",
+      -- With a transparent background Normal has no bg, so notify needs a colour
+      -- to fade from: rose-pine-dawn's base. Otherwise the theme's (Normal).
+      background_colour = vim.g.transparent_background and "#faf4ed" or "NotifyBackground",
     },
   },
 }

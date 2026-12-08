@@ -6,7 +6,7 @@ return {
     config = function()
       -- vim.api.nvim_set_hl(0, "CursorColumn", { bg = "white" })
       require("tokyonight").setup({
-        transparent = true,
+        transparent = vim.g.transparent_background == true,
         styles = {
           slidebars = "transparent",
           floast = "transparent",
@@ -26,7 +26,7 @@ return {
     config = function()
       -- vim.api.nvim_set_hl(0, "CursorColumn", { bg = "white" })
       require("tokyonight").setup({
-        transparent = true,
+        transparent = vim.g.transparent_background == true,
         styles = {
           slidebars = "transparent",
           floast = "transparent",
@@ -51,7 +51,7 @@ return {
     opts = {
       variant = "dawn",
       dark_variant = "main",
-      styles = { transparency = true },
+      styles = { transparency = vim.g.transparent_background == true },
       -- rose-pine italicises every variable and attribute, which in Python is most
       -- of the file. Keep italics for comments, parameters and self/cls only.
       highlight_groups = {
