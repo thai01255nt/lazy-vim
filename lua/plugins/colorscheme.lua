@@ -67,4 +67,14 @@ return {
     dependencies = { "rktjmp/lush.nvim" },
     lazy = true,
   },
+  -- Everforest light (background from options.lua); contrast: soft, medium, hard.
+  {
+    "sainnhe/everforest",
+    lazy = false,
+    priority = 1000,
+    init = function()
+      vim.g.everforest_background = "medium"
+      vim.g.everforest_better_performance = 1
+    end,
+  },
 }
