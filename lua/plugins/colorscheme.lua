@@ -77,4 +77,13 @@ return {
       vim.g.everforest_better_performance = 1
     end,
   },
+  -- Gruvbox Material light (:colorscheme gruvbox-material); contrast: soft, medium, hard.
+  {
+    "sainnhe/gruvbox-material",
+    lazy = true,
+    init = function()
+      vim.g.gruvbox_material_background = "medium"
+      vim.g.gruvbox_material_better_performance = 1
+    end,
+  },
 }
