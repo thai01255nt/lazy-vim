@@ -20,7 +20,8 @@ require("lazy").setup({
       "LazyVim/LazyVim",
       import = "lazyvim.plugins",
       opts = {
-        colorscheme = "everforest",
+        colorscheme = "gruvbox-material",
+        -- colorscheme = "everforest",
         -- colorscheme = "forestbones",
         -- colorscheme = "rose-pine-dawn",
         -- colorscheme = "nord",
@@ -43,7 +44,7 @@ require("lazy").setup({
     lazy = false,
     version = false,
   },
-  install = { colorscheme = { "everforest", "rose-pine-dawn", "habamax" } },
+  install = { colorscheme = { "gruvbox-material", "everforest", "habamax" } },
   checker = { enabled = true },
   performance = {
     rtp = {
