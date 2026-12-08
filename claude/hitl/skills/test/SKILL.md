@@ -20,9 +20,12 @@ with `--by human-override`. Never add it yourself.
 
 ## Iron rules
 
-- **Tests come from the contract, never from an implementation.** Only `hitl:test-author` writes test bodies, and it
-  gets the contract pack — never source bodies, never this session's history.
+- **Tests come from the contract, never from an implementation.** Only `hitl:test-author` writes test bodies and
+  test support bodies (`@impl test-author`: fixtures, fakes, builders, test helpers), and it gets the contract pack —
+  never source bodies, never this session's history.
 - **You (main thread) never edit test files.** Locked tests are hook-protected; unlocked ones still go through the test-author.
+  Test support locked with the tests is protected the same way: to change it, the test-author rewrites it here and the
+  human re-locks it with `/hitl:approve <T> tests` (`supportChanged` in `status <T> --json` lists one changed since).
 - **A test that passes against a stub is vacuous.** It proves nothing. Send it back. Exception: `@kind regression`
   (guards existing behaviour) may pass; it is listed apart.
 - **Tests come from the approved test plan.** The human decided in the tasks brief which ACs get a `new` test; extras
@@ -53,13 +56,17 @@ with `--by human-override`. Never add it yourself.
 ## Mode `fill`
 
 1. **Contract pack**: `hitl-index context <T> --contract --out .hitl/index/contracts/<T>.md`.
-   Read it. Extract the test file paths (the `tests:` lines) and the test-plan rows. Only `new` rows are filled
-   (a `shared:` AC rides on its ACk's test); `covered:`, `none:`, `manual:` rows get no test.
+   Read it. Extract the test file paths (the `tests:` lines), the test-plan rows and the test support to write
+   (`## Test support (written with the tests)`: symbols and files; `status <T> --json` `tasks[T].testSupport`). Only
+   `new` rows are filled (a `shared:` AC rides on its ACk's test); `covered:`, `none:`, `manual:` rows get no test.
    Rows with `author: human` are not delegated: list them as `_Yours:_ <KEY>-T<n>.AC<k> (<kind>)`.
 2. **Spawn `hitl:test-author`** (Agent tool, `subagent_type: hitl:test-author`). Prompt, nothing else:
    ```
    Task: <T>. Contract pack: .hitl/index/contracts/<T>.md (read it first).
    Test files you may edit: <paths>. Rows to fill: <ac (+ shared ACs) → defect → kind → oracle → seam>, skip author=human rows.
+   Test support to write first (@impl test-author, from the contract only): <symbol → file>, or "none".
+   (A test-support symbol outside the test globs is not in this list: the contract pack marks it "not a test file",
+   the test-author cannot open it, and you tell the human `Write <symbol> in <file> before /hitl:approve <T> tests`.)
    Kinds/edge checklist: ${CLAUDE_PLUGIN_ROOT}/skills/test/references/test-kinds.md
    Test patterns (read first): ${CLAUDE_PLUGIN_ROOT}/shared/test-patterns.md, ${CLAUDE_PLUGIN_ROOT}/skills/tdd/tests.md, ${CLAUDE_PLUGIN_ROOT}/skills/tdd/mocking.md
    Test command: hitl-index test --task <T> --json
@@ -77,6 +84,10 @@ with `--by human-override`. Never add it yourself.
    | `skip` / still `todo` | ❌ not filled → bounce |
    Also check: each `new`/`shared` AC has ≥1 active test (`@ac`), each extra in `added` has `@catches` and a reason,
    no test name repeats in a file, and `unmatched` is empty (⚠️ list otherwise).
+   Test support: every `testSupport` symbol has no sentinel and no open `TODO(impl)` step (`status <T> --json`
+   `symbolStatus` is not `skeleton`), and no test fails inside it: a sentinel message naming a test-support symbol, or
+   an error raised in a fixture (a failed migration, a missing table), is ❌ broken → bounce. The test-author sees the
+   cause in the `hitl-index test` output; it needs no other command.
    **Pattern glance** (before lock): read the filled test files once and look for a test-patterns §2 tell (mocked project
    module, call assertion on an internal collaborator, side channel, entry below the row's seam, an avoid word from
    `## Terms` in a title). A tell → bounce like a RED failure (same budget); never edit the test yourself.
@@ -93,7 +104,8 @@ with `--by human-override`. Never add it yourself.
      | PWR-T12.AC1 PWR-T12.AC3 | rejects duplicate email ignoring case | example | assertion-failed |
      | PWR-T12.AC2 | returns the saved user without passwordHash | property | reached-stub |
      ```
-     Then, from `hitl-index approve <T> --stage tests --dry-run --json`: regression tests that pass under
+     Then, from `hitl-index approve <T> --stage tests --dry-run --json`: the test support it locks with the tests
+     (`support`, one line `Test support: <symbols>`), regression tests that pass under
      `Guards existing behaviour:`, the extras (`budget.extras`, each with its defect), and the budget line
      `Tests: <n> active · budget <new rows + 2>` (⚠️ when over: a warning, never a block).
      `Review tests in <files>, then /hitl:approve <T> tests  •  or tell me what to change.`
@@ -126,7 +138,7 @@ Stale results (body changed since the run) are not evidence; say so.
    `coverageAnalysis: "perTest"` so `mutate` records which tests kill which mutants (`kills`, used by
    `hitl-index tests audit`).
 2. Print per symbol: score, survivors (location + mutated operator).
-   Ignore `@impl manual` survivors for auto-fixing: list them for the human.
+   Ignore `@impl manual` survivors for auto-fixing: list them for the human. Test support is never mutated.
 3. Survivors on agent-owned symbols → spawn `hitl:test-author` with the contract pack, the test-patterns paths and the survivor list:
    `Add a test that kills each survivor (prefer a new case in an existing table; @catches names the mutant's defect).
    Expected values come from the contract/ACs; if the mutant is equivalent (no observable behaviour change), say so in

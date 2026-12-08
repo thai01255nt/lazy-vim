@@ -1,7 +1,7 @@
 // P2 — status machine (§E.6). Pure: computeStatuses(index, lock, state, config, tasks).
-import { CODE_KINDS, isTest, coversOf, taskSymbolIds, taskRisk, isOverride, lockedTasks, openReopen } from "./lock.mjs";
+import { CODE_KINDS, isTest, coversOf, taskSymbolIds, taskRisk, isOverride, lockedTasks, openReopen, isTestSupport } from "./lock.mjs";
 import { nextForTask } from "./nextstep.mjs";
-import { mutationRequiredFor } from "./config.mjs";
+import { mutationRequiredFor, isTestFile, DEFAULTS } from "./config.mjs";
 import { acPlan, testOverrides } from "./testplan.mjs";
 import { archivedChangeOf, removeStillPresent } from "./tasksmd.mjs";
 
@@ -150,6 +150,9 @@ function statusFor(index, lock, state, config, id, T, facts, owners, archivedOf 
     const later = owners.filter((u) => u !== T && (!isDone(lock, u) || lock.tasks[u].doneAt > lt.doneAt));
     if (later.length) return { status: "done", stale: false, reasons: [`done in ${T}; later changes belong to ${later.join(", ")}`] };
   }
+  // 0.25: test support (@impl test-author) is test code: the test-author writes it in /hitl:test and the tests lock
+  // locks it; its status never depends on test runs and it is never implement work
+  if (isTestSupport(S, lock.symbols?.[id])) return supportStatus(index, lock, id, T, S, config);
   if (facts.failing.length) { reasons.push(`${facts.failing.length} failing test(s)`); return { status: "red", stale, reasons }; }
   if (S.stub) { reasons.push("stub (TODO(impl) sentinel present)"); return { status: "skeleton", stale, reasons }; }
   const steps = openStepsFor(index, lock, id, T);
@@ -174,6 +177,25 @@ function statusFor(index, lock, state, config, id, T, facts, owners, archivedOf 
   return { status: "wip", stale, reasons };
 }
 
+/**
+ * Status of a test-support symbol (`@impl test-author`) for task T: skeleton while the sentinel or open TODO(impl) steps
+ * of T remain (the test-author writes it in /hitl:test); done once its body is the one locked with the tests (or T's
+ * done record); wip when written but not locked yet, or changed since the tests lock (re-locked by /hitl:approve <T> tests).
+ */
+function supportStatus(index, lock, id, T, S, config) {
+  const out = (status, reason) => ({ status, stale: false, support: true, reasons: [reason] });
+  // outside the test globs the test-author cannot open the file: the human writes it before the tests lock
+  const who = isTestFile(S.file, config?.testGlobs ? config : DEFAULTS) ? `the test-author writes it${T ? ` in /hitl:test ${T}` : ""}` : `${S.file} is not a test file, so you write it before the tests lock`;
+  if (S.stub) return out("skeleton", `test support (@impl test-author): ${who}`);
+  const steps = openStepsFor(index, lock, id, T);
+  if (steps) return out("skeleton", `test support (@impl test-author): ${steps} open TODO(impl) step(s) for ${T}; ${who}`);
+  const l = lock.symbols?.[id]?.support;
+  const done = T && lock.tasks?.[T]?.doneAt ? lock.tasks[T].doneBodyHashes?.[id] : null;
+  if ((l && l.bodyHash === S.bodyHash) || (done && done === S.bodyHash)) return out("done", `test support, locked with the tests of ${l?.task || T}`);
+  const relock = `/hitl:approve ${T || l?.task || "<T>"} tests`;
+  return out("wip", l ? `test support changed since the tests lock of ${l.task}: re-lock it with ${relock}` : `test support written; it is locked with the tests (${relock})`);
+}
+
 /** Per-task statuses of one symbol + their minimum (the symbol's overall status, e.g. for its source @status tag). */
 function symbolStatuses(index, lock, state, config, id, cov, archivedOf, noTest) {
   const facts = testFacts(index, state, id, cov);
@@ -190,7 +212,9 @@ function symbolStatuses(index, lock, state, config, id, cov, archivedOf, noTest)
 /**
  * A symbol several tasks work on has one status per task (`tasks[T].symbolStatus`); `symbols[id]` is the lowest of them
  * (plus `byTask` when there are several). Task status, work lists and approvals use the per-task one.
- * @returns {{symbols:{[id]:{status,stale,reasons,byTask?}}, tasks:{[T]:{status,next,symbols:[ids],targets:[ids],symbolStatus:{[id]:{status,stale,reasons,untouched?}},testsLocked:boolean,risk,override:boolean,testOverride?:[AC ids]}}}}
+ * `testSupport` lists the task's `@impl test-author` symbols (test code the test-author writes; never implement work),
+ * `supportChanged` those changed since the tests lock (next: re-lock with /hitl:approve <T> tests).
+ * @returns {{symbols:{[id]:{status,stale,reasons,byTask?,support?}}, tasks:{[T]:{status,next,symbols:[ids],targets:[ids],symbolStatus:{[id]:{status,stale,reasons,untouched?,support?}},testsLocked:boolean,risk,override:boolean,testOverride?:[AC ids],testSupport?:[ids],supportChanged?:[ids]}}}}
  */
 export function computeStatuses(index, lock, state, config, tasks) {
   index = index || { symbols: {} };
@@ -251,11 +275,17 @@ export function computeStatuses(index, lock, state, config, tasks) {
     const testsLocked = !!lt?.testsAt || Object.values(lock.tests || {}).some((t) => t.task === T && t.stage === "locked");
     const symbolStatus = {};
     for (const id of perTaskSyms[T]) if (symbols[id]) symbolStatus[id] = forTask(id, T);
+    // 0.25: test support (@impl test-author) drives the task status until the tests lock (it must be written first);
+    // after the lock it is test code, never implement work: a support symbol changed since the lock asks for a re-lock
+    const support = perTaskSyms[T].filter((id) => symbols[id] && isTestSupport(index.symbols[id], lock.symbols?.[id]));
+    const supportChanged = testsLocked ? support.filter((id) => symbolStatus[id]?.support && symbolStatus[id].status !== "done") : [];
+    const code = syms.filter((id) => !support.includes(id));
+    const drive = testsLocked && code.length ? code : syms;
     let status;
     if (lt?.doneAt && archivedOf(T)) status = "done"; // archived: frozen history
     else if (!syms.length || syms.every((id) => symbolStatus[id].untouched)) status = lt?.doneAt ? "done" : "todo";
     else {
-      const sts = syms.map((id) => symbolStatus[id].status);
+      const sts = drive.map((id) => symbolStatus[id].status);
       const anyStub = sts.includes("skeleton"); // sentinel, open TODO(impl) steps of T, or a row T has not started
       const m = minStatus(sts);
       if (!lt?.skeletonAt && anyStub && m !== "red") status = "skeleton";
@@ -264,6 +294,9 @@ export function computeStatuses(index, lock, state, config, tasks) {
       else if (m === "green") {
         const rv = state.reviews?.[T];
         status = rv && rv.verdict !== "PASS" ? "review" : "green";
+      } else if (m === "done" && !lt?.doneAt) { // a task with only test support still goes through review and done
+        const rv = state.reviews?.[T];
+        status = rv?.verdict === "PASS" ? "verified" : rv ? "review" : "green";
       } else status = m;
     }
     // 0.17: remove rows (shared/task-changes.md): the task is not finished while a symbol it removes still exists; a
@@ -286,7 +319,9 @@ export function computeStatuses(index, lock, state, config, tasks) {
     // targets: every task symbol with a status, classes included (display); `symbols` (code kinds) drives the task status
     const targets = perTaskSyms[T].filter((id) => symbols[id]);
     const tov = task ? testOverrides(task).map((x) => x.ac) : [];
-    out[T] = { status, next: nextForTask(T, status, { risk, testsLocked, reopenStage: pendingStage }), symbols: syms, targets, symbolStatus, testsLocked, risk, override: isOverride(lock, T),
+    const next = supportChanged.length && !["done", "dropped", "reopened"].includes(status) ? `/hitl:approve ${T} tests` : nextForTask(T, status, { risk, testsLocked, reopenStage: pendingStage });
+    out[T] = { status, next, symbols: syms, targets, symbolStatus, testsLocked, risk, override: isOverride(lock, T),
+      ...(support.length ? { testSupport: support } : {}), ...(supportChanged.length ? { supportChanged } : {}),
       ...(tov.length ? { testOverride: [...new Set(tov)] } : {}),
       ...(present.length ? { removePending: present } : {}),
       ...(reo ? { reopen: { note: reo.note, at: reo.at, stage: pendingStage, pending: reo.pending || [], acs: reo.acs || [], symbols: reo.symbols || [], tests: reo.tests || [] } } : {}) };

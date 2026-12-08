@@ -5,10 +5,10 @@ import { promises as fsp } from "node:fs";
 import { join, dirname, basename } from "node:path";
 import { HITL_DIR } from "./paths.mjs";
 import { archivedChangeOf, removeStillPresent } from "./tasksmd.mjs";
-import { testState } from "./status.mjs";
+import { testState, openStepsFor } from "./status.mjs";
 import { blockingNotes, applyCommand, changeWait, waitReasons } from "./notes.mjs";
 import { acPlan, duplicateTestNames, resolveCovered, rewriteTargets, rowsOf, testBudget, testOverrides } from "./testplan.mjs";
-import { mutationRequiredFor } from "./config.mjs";
+import { mutationRequiredFor, isTestFile, DEFAULTS } from "./config.mjs";
 
 export const LOCK_SCHEMA = "hitl.lock/2";
 
@@ -121,6 +121,16 @@ export async function writeLock(root, lock) {
 // ---------------------------------------------------------------- task/symbol helpers (pure)
 export const CODE_KINDS = new Set(["function", "method", "const"]);
 export const isTest = (s) => s && s.kind === "test";
+
+/** 0.25: the `@impl` owner of test support (fixtures, fakes, test data builders, helpers only tests use). */
+export const TEST_SUPPORT = "test-author";
+/**
+ * True when the test-author writes this code symbol's body (`@impl test-author`; the lock entry decides when the tag is
+ * gone). Test support is test code: written in /hitl:test, locked with the tests, never implement work.
+ */
+/** 0.25: the IMPL_OWNER_FILE text for test support outside the test globs (approve warning and drift item). */
+export const supportOutsideTests = (s) => `${s.name}: @impl test-author (test support) in ${s.file}, which is not a test file (config testGlobs + extraTestGlobs). The test-author reads and writes only test files, so you write its body before the tests lock; or move it into a test file, or add its path to extraTestGlobs`;
+export const isTestSupport = (sym, entry) => (sym?.tags?.impl || entry?.impl) === TEST_SUPPORT;
 
 export function resolveRefLocal(index, ref, fromFile) {
   if (!ref || !index?.symbols) return null;
@@ -748,6 +758,17 @@ export function planApproval(opts) {
       reasons.push(`${x.ac} rewrite: ${x.ref} resolves to no indexed test (a test id file#title, a test title, or the old AC id)`);
     const removes = (task?.symbols || []).some((x) => x.change === "remove");
     if (!symIds.length && !removes) reasons.push(`no indexed symbols tagged @task ${taskId}`);
+    // 0.25: the tag decides the owner; the file only warns. Test support is expected in a test file (the test-author
+    // reads and writes only test files); outside one the human confirms it by approving (e.g. a Rust #[cfg(test)] module)
+    const globs = config?.testGlobs ? config : DEFAULTS;
+    for (const id of symIds) {
+      if (listed && !listed.has(id)) continue;
+      const s = index.symbols[id];
+      if (s.tags?.impl === TEST_SUPPORT && !isTestFile(s.file, globs))
+        warnings.push(`IMPL_OWNER_FILE ${supportOutsideTests(s)}`);
+      else if (s.tags?.impl === "agent" && isTestFile(s.file, globs))
+        warnings.push(`IMPL_OWNER_FILE ${s.name}: @impl agent in the test file ${s.file}, which the implementer never edits: a fixture, fake or test helper is @impl test-author`);
+    }
     if (reasons.length && !opts.force) return res(false);
 
     // Locked symbols of T gone from the index are pruned (all of them, or only the listed ones with --symbols).
@@ -800,6 +821,8 @@ export function planApproval(opts) {
       const hist = [...new Set([...lockedTasks(prev).filter((t) => t !== taskId), taskId])];
       if (hist.length > 1) entry.tasks = hist;
       entry.intentLog = appendIntentLog(prev, s, { task: taskId, stage: "skeleton", at: now });
+      // 0.25: a test-support body locked at a tests stage stays locked until the next tests lock (like a locked test)
+      if (prev?.support && entry.impl === TEST_SUPPORT) entry.support = prev.support;
       if (from) {
         entry = { ...prev, ...entry, renamedFrom: from };
         delete lock.symbols[from];
@@ -848,6 +871,14 @@ export function planApproval(opts) {
     const liveRewrite = rewriteTargets(index, lock, task).some((x) => x.ids.some((id) => index.symbols[id]));
     const planNeedsTests = !(task?.testPlan || []).length || (task.testPlan || []).some((r) => r.legacy || (r.test || "new") === "new") || liveRewrite;
     if (!active.length && planNeedsTests) reasons.push("no active tests cover the task (fill the stubs with /hitl:test first)");
+    // 0.25: test support (@impl test-author) is written before the tests lock, so the RED check runs through real
+    // fixtures and fakes; it is locked below together with the tests
+    const support = symIds.filter((id) => isTestSupport(index.symbols[id], lock.symbols[id]));
+    for (const id of support) {
+      const s = index.symbols[id];
+      const left = s.stub ? "the TODO(impl) sentinel" : openStepsFor(index, lock, id, taskId) ? "open TODO(impl) steps" : null;
+      if (left) reasons.push(`${s.name}: test support (@impl test-author) still has ${left}: the test-author writes it in /hitl:test ${taskId} before the tests lock`);
+    }
     // 0.16 RED table: assertion-failed (the assertion ran and failed) · reached-stub (only the TODO(impl) sentinel was
     // hit: the test reaches the code, its assertion is not yet shown to work) · passes (allowed only for @kind regression
     // at the first lock, or on a re-lock) · broken · skipped · no-run · stale
@@ -900,6 +931,7 @@ export function planApproval(opts) {
     for (const d of duplicateTestNames(index, [...new Set(ownTestIds.map((id) => index.symbols[id].file))]))
       reasons.push(`duplicate test name ${d.name} in ${d.file} (${d.ids.length}×): ${d.suggestion}`);
     extra.red = red; extra.budget = budget;
+    if (support.length) extra.support = support;
     if (reo?.pending?.includes("tests")) {
       for (const ac of reo.acs || []) if (!active.some((id) => (index.symbols[id].tags?.ac || []).includes(ac))) reasons.push(`${ac} (reopened) has no active test`);
       // only the reopened tests may change while the reopen is open
@@ -921,6 +953,13 @@ export function planApproval(opts) {
       else changes.tests.unchanged.push(id);
       lock.tests[id] = entry;
     }
+    for (const id of support) {
+      const s = index.symbols[id], l = lock.symbols[id];
+      if (!l) { warnings.push(`${s.name}: test support is not in the lock (approve the skeleton first); its body was not locked`); continue; }
+      if (l.support?.bodyHash === s.bodyHash && l.support.task === taskId) { changes.symbols.unchanged.push(id); continue; }
+      lock.symbols[id] = { ...l, support: { task: taskId, bodyHash: s.bodyHash, lockedAt: now, lockedBy: by } };
+      changes.symbols.changed.push({ id, what: ["support"] });
+    }
     lt.testsAt = now;
     if (reo?.pending?.includes("tests")) lt.reopened = [...lt.reopened.slice(0, -1), { ...reo, pending: reo.pending.filter((x) => x !== "tests") }];
   } else if (stage === "done") {
@@ -939,6 +978,10 @@ export function planApproval(opts) {
     for (const id of symIds) {
       const s = st[id]?.status;
       const okGreen = s === "green" && rv?.verdict === "PASS" && !mutationRequiredFor(config, risk);
+      if (isTestSupport(index.symbols[id], lock.symbols[id])) { // 0.25: test support is done once locked with the tests
+        if (s !== "done") reasons.push(`${index.symbols[id].name}: test support is ${s || "unknown"} (${(st[id]?.reasons || []).join("; ") || "not locked with the tests"})`);
+        continue;
+      }
       if (!(s === "verified" || s === "done" || okGreen)) reasons.push(`${index.symbols[id].name}: status ${s || "unknown"} (needs verified)`);
     }
     // 0.17: a remove row is done only when the symbol is gone from the code

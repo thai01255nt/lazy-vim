@@ -128,8 +128,8 @@ deletion with `/hitl:approve <T> tests`.
 | `/hitl:skeleton T` | stubs + intent tags + TODO flow + a test stub per `new` row | review in editor |
 | `/hitl:approve T [stage]` | lock skeleton / tests / done; `--ack N-k` releases a note for T | user-only |
 | `/hitl:approve <id> reopen [N-k]` | unlock what an amendment changed (tests per AC, skeleton symbols) and move taken-over tests to their new task; `dismiss N-k <reason>` · `defer N-k <change>` close a note | user-only |
-| `/hitl:test T` | real failing tests via isolated test-author (regression tests may pass; RED table, budget `new` rows + 2) | high risk |
-| `/hitl:implement T` | agent fns via implementer, manual fns handed to you | manual fns |
+| `/hitl:test T` | real failing tests via isolated test-author, plus the test support (`@impl test-author` fixtures, fakes, builders) they need, locked with them (regression tests may pass; RED table, budget `new` rows + 2) | high risk |
+| `/hitl:implement T` | agent fns via implementer, manual fns handed to you (test support is never implement work) | manual fns |
 | `/hitl:implement --feature <id>` | all tasks of a change in order, one combined review | end / early stop |
 | `/hitl:review T` | L0 gates + lens reviewers + report | if human needed |
 | `/hitl:archive <id>` | merge spec deltas into living specs, move the change to archive | diff |

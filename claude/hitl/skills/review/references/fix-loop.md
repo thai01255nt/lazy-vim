@@ -37,6 +37,7 @@ If you pushed back and were wrong, say so in one line and fix it.
 | `@impl agent` symbol, not reproducible by a test (naming, structure, perf without a measurable trigger) | agent | implementer fixes; existing tests must stay green |
 | category `structure` (refactor suggestion) | agent (manual symbol: human card) | refactor pass, §6 |
 | `@impl manual` symbol | human | print a `_Yours:_` card: file:line, evidence, suggested fix, test to run. Never edit it. |
+| `@impl test-author` symbol (test support: a fixture, fake or builder that lets wrong code pass, or is wrong itself) | test-author, human re-lock | the test-author rewrites it from the contract pack plus the finding (`/hitl:test <T>` prompt with the finding), a fresh run shows which tests now fail, the human re-locks with `/hitl:approve <T> tests`; then the code fix (if any) goes the agent or manual way. The implementer never edits it. |
 | category `intent`, `todo-flow` (contract wrong), `scope` needing a new public symbol, or any change to a locked signature/docstring | human | explain what would change in the skeleton; the human edits it and runs `/hitl:approve <T>` — or `amend F-n` (accept + amend spec, `shared/amend-spec.md`) when the plan's decision/requirement is what is wrong |
 | test weakened / edited locked test | human | the human approves the new test (`/hitl:approve <T> tests`) or reverts it |
 

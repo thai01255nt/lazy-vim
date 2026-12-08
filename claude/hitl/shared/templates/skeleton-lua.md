@@ -104,6 +104,10 @@ describe("src/lib/lease.lua#findUsedUpLeases", function()
 end)
 ```
 
+Test support (a fake, builder or helper only specs use) has the function stub shape with `@impl test-author`, and the
+test-author writes it in `/hitl:test` (`../tag-grammar.md` §2 "Test support"). It lives in a file the test globs match:
+a `*_spec.lua` file, anything under `spec/`, or a path the project adds to `extraTestGlobs`.
+
 Scripts run inside Redis/Valkey and tested from Python → `skeleton-py.md` § Test stubs, `@covers <file>.lua#<name>`.
 `@concurrency` ≠ none on a covered symbol → add one more stub with `@kind concurrency`.
 

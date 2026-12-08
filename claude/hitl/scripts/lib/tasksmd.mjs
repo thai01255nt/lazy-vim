@@ -39,7 +39,7 @@ const RXN = {
   temp: /^\*\*Temp\*\*: ?`?([\w.$:/#-]+)`? \((data|api|event|flag|shim)\)(?: [—–-] (.*))?$/,
   removes: /^\*\*Removes\*\*: ?(.+)$/,
   superseded: new RegExp(`^- superseded: (${AC_ID_SRC}) → (none|${TASK_ID_SRC}(?:\\.AC\\d+)?)(?: \\((${AMEND_ID_SRC})\\))?$`),
-  symbol: /^(\d+)\. \[( |x)\] `([^`]+)` \| (new|modify|remove) \| `([^`]+)` \| impl: (agent|manual) \| (.+)$/,
+  symbol: /^(\d+)\. \[( |x)\] `([^`]+)` \| (new|modify|remove) \| `([^`]+)` \| impl: (agent|manual|test-author) \| (.+)$/,
   planning: /^← Planning: (\S+)$/,
   change: /^← Change: (\S+)(?: \| key: (\S+))?$/,
   status: /^> status: (draft|approved)/,

@@ -17,7 +17,8 @@ review → archive**.
 Spec là nguồn sự thật cho **hành vi** (`.hitl/specs/`, đọc được bởi BA/PO); code là nguồn sự thật cho **cách làm**:
 intent nằm trong docstring của skeleton (tag `@task @impl @status …`), một AST index tất định (`hitl-index`) theo dõi
 chữ ký/intent và báo **drift** so với skeleton đã duyệt. Agent chỉ làm phần được giao (`@impl agent`), phần
-`@impl manual` là của bạn.
+`@impl manual` là của bạn, còn fixture, fake và helper chỉ test dùng (`@impl test-author`) do test-author viết cùng
+test trong `/hitl:test`.
 
 > English summary: a pure Claude Code plugin. Skills drive the phases, hooks enforce isolation and verification, and a
 > zero-dependency Node CLI (`hitl-index`) indexes code in any language, locks approved skeletons and tests, computes
@@ -89,6 +90,44 @@ Khi plugin bật, `bin/hitl-index` nằm trên PATH của Bash tool. Ngoài Clau
 `node ~/.config/nvim/claude/hitl/scripts/hitl-index.mjs <cmd>`.
 
 Bắt đầu trong một project: `/hitl:setup` (tạo `.hitl/`, dò lệnh test/lint/typecheck, index lần đầu).
+
+### Nâng cấp từ 0.24.0
+
+0.25.0: **fixture, fake và helper chỉ test dùng có chủ mới là `@impl test-author`.** Test-author viết thân của chúng
+trong `/hitl:test`, cùng lượt với test và chỉ từ contract pack, trước bước kiểm tra RED. Implementer không bao giờ sửa
+chúng, nên nó không thể làm test xanh bằng cách đổi thứ test nhìn thấy (định nghĩa: `shared/tag-grammar.md` §2 "Test
+support"):
+- **Vị trí**: tag quyết định chủ, đường dẫn chỉ cảnh báo. Symbol `@impl test-author` nên nằm trong file test (config
+  `testGlobs` cộng `extraTestGlobs`). Nằm chỗ khác vẫn duyệt được, nhưng duyệt skeleton và drift báo `IMPL_OWNER_FILE`,
+  và bạn duyệt nghĩa là bạn xác nhận. Khi đó bạn tự viết thân của nó trước khi khoá test, vì test-author chỉ mở được
+  file test (vd. module `#[cfg(test)]` của Rust trong `src/lib.rs`). `@impl agent` nằm trong file test cũng bị cảnh báo.
+- **Glob test mặc định mới** (chỉ cho project mới, vì `init` ghi danh sách vào `hitl.config.json`): `**/conftest.py`,
+  `spec/**`, `e2e/**`, `cypress/**`, `**/src/testFixtures/**`, `**/src/integrationTest/**`, `**/testutil/**`,
+  `**/{jest,vitest}.setup.*`, `**/setupTests.*`, `**/*.Tests/**`. Thư mục dễ nhầm (`mocks/`, `testing/`, `helpers/`)
+  không có trong đó.
+- **`extraTestGlobs`** (mặc định `[]`): glob được nối thêm vào `testGlobs`, nên project thêm đường dẫn mà không phải
+  chép lại danh sách mặc định: `hitl-index init --set 'extraTestGlobs=["src/mocks/**"]'`.
+- **Khoá**: `/hitl:approve <T> tests` từ chối khi nó còn sentinel hay bước `TODO(impl)` chưa làm, rồi khoá thân của
+  nó cùng test. Từ đó chỉ test-author được sửa thân (hook chặn mọi vai khác), qua đúng đường của test đã khoá:
+  `/hitl:test <T>` rồi `/hitl:approve <T> tests`. Thân đổi sau khi khoá là drift `SUPPORT_CHANGED`.
+- **Trạng thái**: `skeleton` cho tới khi được viết, `wip` cho tới khi khoá, rồi `done`. Nó không bao giờ là việc của
+  `/hitl:implement`: work order, mutation và `SYMBOL_NO_TEST` bỏ qua nó; `status` liệt kê nó riêng (`testSupport`).
+- **Review**: lens tests xem nó như code test, ví dụ một fake trả lại đúng giá trị test mong đợi là finding.
+
+**Có cần migrate không:** không bắt buộc, nhưng nên đổi chủ của fixture cũ:
+1. Tìm fixture, fake, builder trong file test đang mang `@impl agent`: `hitl-index drift --json` liệt kê chúng là
+   `IMPL_OWNER_FILE`.
+2. Đổi tag thành `@impl test-author` (và dòng `impl:` của chúng trong `### Symbols` của tasks md), rồi duyệt lại:
+   `/hitl:approve <T> skeleton <symbols>`.
+3. Test đã khoá giữ nguyên, không cần viết lại.
+4. Muốn dùng glob mặc định mới trong project cũ: thêm những glob bạn cần vào `extraTestGlobs` (danh sách `testGlobs`
+   đã ghi trong `hitl.config.json` không tự đổi).
+
+Fixture mà implementer đã viết vẫn giữ thân hiện tại; không có gì bị xoá hay viết lại. Với task đã done, nó là `done`
+ngay (thân khớp bản ghi done), không cần làm gì thêm. Với task chưa done, nó hiện `wip` và bước kế là
+`/hitl:approve <T> tests`: lần khoá lại này nhận test đang xanh và khoá thân fixture. Trước khi khoá, bạn nên đọc lại
+fixture đó, vì implementer đã viết nó cùng lúc với code: kiểm xem nó có dễ dãi không (fake trả lại giá trị mong đợi,
+fixture tạo sẵn dữ liệu mà test kiểm). Change đã archive không cần đổi: drift chỉ báo info.
 
 ### Nâng cấp từ 0.23.0
 
@@ -1207,7 +1246,12 @@ Mỗi file generic có một cảnh báo `GENERIC_APPROX`; mỗi ngôn ngữ có
 }
 ```
 Project cũ có `"languages": ["ts","py"]` không tự index ngôn ngữ mới; bật bằng
-`hitl-index init --set 'languages=["*"]'`. `/hitl:setup` liệt kê ngôn ngữ phát hiện được và adapter của từng ngôn ngữ.
+`hitl-index init --set 'languages=["*"]'`.
+
+File test là file khớp `testGlobs` hoặc `extraTestGlobs` (0.25). `testGlobs` là danh sách mặc định mà `init` ghi vào
+config; `extraTestGlobs` (mặc định `[]`) được nối thêm vào sau, nên thêm đường dẫn của project vào đó thay vì sửa
+`testGlobs`: `hitl-index init --set 'extraTestGlobs=["src/mocks/**", "internal/fakes/**"]'`. Implementer không bao giờ
+sửa file test, còn test-author chỉ đọc và viết file test. `/hitl:setup` liệt kê ngôn ngữ phát hiện được và adapter của từng ngôn ngữ.
 
 ### Viết adapter riêng
 ```js

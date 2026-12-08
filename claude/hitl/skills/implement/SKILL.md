@@ -21,6 +21,8 @@ No task id → take the first frontier task from `hitl-index status --json` (`.n
 
 - **You (main thread) never write the body of an `@impl agent` function.** The `hitl:implementer` subagent does, from a context slice.
 - **You never edit an `@impl manual` function body.** The human does (a hook denies it anyway).
+- **Test support (`@impl test-author`: fixtures, fakes, builders, test helpers) is never implement work.** `/hitl:test`
+  wrote it and the tests lock locked it; neither you nor the implementer edits it (a hook denies it).
 - **You never edit tests, `@`-tags, locked signatures or docstrings.** If the contract or the plan looks wrong, stop and print
   the spec change proposal card (step 3). Only exception: after the user picks option 1 there and answers Y to the
   `_Delta:_` preview, edit per `${CLAUDE_PLUGIN_ROOT}/shared/amend-spec.md` (the change's spec delta / design.md, AC text,
@@ -98,6 +100,9 @@ earlier, done task built is judged on <T>'s own TODO steps and tests), in **work
 (also `hitl-index status <T> --work-order`). Work order = callees before callers over the task's own `@calls` (cycles kept
 together), then `@prio`, then the `### Symbols` row. Never reorder it by `@prio` alone: a caller implemented before its
 callees only hits their sentinels.
+`@impl test-author` symbols (`tasks[T].testSupport`) are never in the list and `workOrder` leaves them out. One that
+is still a stub → _Stop:_ `Run /hitl:test <T>: it writes the test support`; one in `tasks[T].supportChanged` (changed
+since the tests lock) → _Stop:_ `<symbol> changed since the tests lock: /hitl:approve <T> tests re-locks it`.
 If `symbol` was given, the list is just that symbol (short ref is fine if unambiguous; otherwise ask via a gate).
 **Remove rows** (0.17, `### Symbols` action `remove`; `status <T> --json` `tasks[T].removePending`): after every other
 symbol of the list is green, you (main thread) delete each listed symbol and its uses that the task's ACs name, re-index

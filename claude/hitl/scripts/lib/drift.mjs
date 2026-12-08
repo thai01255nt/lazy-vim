@@ -1,11 +1,11 @@
 // Drift report hitl.drift/1 (§E.8): current index vs skeleton.lock.json (+ previous index when given).
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { loadConfig } from "./config.mjs";
+import { loadConfig, isTestFile } from "./config.mjs";
 import { paths } from "./project.mjs";
 import { readJson } from "./fsutil.mjs";
 import { resolveRef, fileOfId, nameOfId } from "./graph.mjs";
-import { referencesTo, renamePairs, currentTask, lockedTasks, bodyBaseline, testOwner } from "./lock.mjs";
+import { referencesTo, renamePairs, currentTask, lockedTasks, bodyBaseline, testOwner, isTestSupport, TEST_SUPPORT, supportOutsideTests } from "./lock.mjs";
 import { SPECREF_G } from "./specids.mjs";
 import { changeOfFile, archivedChangeOf, readTasks } from "./tasksmd.mjs";
 
@@ -13,7 +13,7 @@ export const SCHEMA = "hitl.drift/1";
 const LEVEL = { block: 0, warn: 1, info: 2 };
 const ORDER = ["skeleton", "red", "wip", "green", "verified", "done"];
 const FN = new Set(["function", "method", "class"]);
-const SPEC_CODES = new Set(["SIG_CHANGED", "INTENT_CHANGED", "DELETED_LOCKED", "RENAMED", "TODO_FLOW_CHANGED", "ARCHIVED_BODY_CHANGED", "TEST_CHANGED", "TEST_DELETED", "TEST_SKIPPED"]);
+const SPEC_CODES = new Set(["SIG_CHANGED", "INTENT_CHANGED", "DELETED_LOCKED", "RENAMED", "TODO_FLOW_CHANGED", "ARCHIVED_BODY_CHANGED", "TEST_CHANGED", "TEST_DELETED", "TEST_SKIPPED", "SUPPORT_CHANGED"]);
 
 /** The `fix` of a drift item on an archived change's symbol or test: claim it into an open task, or accept it (not for a signature). */
 export function archivedFix(change, ref, { accept = true, test = false } = {}) {
@@ -120,6 +120,13 @@ export async function computeDriftFrom(root, index, opts = {}) {
       add(lvl, "INTENT_CHANGED", id, `${ref(id)} (locked ${l.task}) intent changed since approval${s.callers.length ? ` — affected callers: ${s.callers.map(ref).join(", ")}` : ""}.${reo || ` Needs human re-approval (${reapprove}).`}`, { affected: s.callers, approved, current: cur(s), task: owner });
     if ((s.stub || s.todos?.length) && l.todoHash && s.todoHash !== l.todoHash) add("info", "TODO_FLOW_CHANGED", id, `${ref(id)} TODO(impl) steps changed since approval`);
     if (l.impl && s.tags.impl && s.tags.impl !== l.impl) add("info", "IMPL_CHANGED", id, `${ref(id)} @impl ${l.impl} → ${s.tags.impl}`);
+    // 0.25: a test-support body locked with the tests changes only through /hitl:test + /hitl:approve <T> tests (like a
+    // locked test); a later open task that modifies it is expected to change it (info until its tests lock)
+    if (isTestSupport(s, l) && l.support?.bodyHash && s.bodyHash !== l.support.bodyHash) {
+      const later = open.filter((t) => t !== l.support.task);
+      add(later.length ? "info" : "warn", "SUPPORT_CHANGED", id, `test support ${ref(id)} (locked with the tests of ${l.support.task}) changed since the tests lock. Re-lock it with /hitl:approve ${later[0] || l.support.task} tests, or restore it.`, { task: later[0] || l.support.task });
+      continue;
+    }
     const done = bodyBaseline(L, id, [l.task])?.hash;
     const rv = state.reviews?.[l.task]?.bodyHashes?.[id];
     if (open.some((t) => t !== l.task)) continue; // a later open task owns the body changes
@@ -128,6 +135,18 @@ export async function computeDriftFrom(root, index, opts = {}) {
 
   // intent hygiene (one current contract per symbol): ids in prose; never blocks
   await intentLints(root, S, L, config.intent || {}, add, ref);
+
+  // 0.25: the owner fits the file (a warning, never a block: the tag decides the owner): test support (@impl
+  // test-author) is expected in a test file (the test-author writes only test files); an @impl agent symbol in a test
+  // file is never written (the implementer never edits test files).
+  // warn while the symbol is a draft (not locked), info once locked
+  for (const [id, s] of Object.entries(S)) {
+    if (s.test || s.kind === "test" || s.kind === "suite" || !s.tags?.task?.length || !["agent", TEST_SUPPORT].includes(s.tags.impl)) continue;
+    const inTests = isTestFile(s.file, config);
+    const lvl = L.symbols[id] ? "info" : "warn";
+    if (s.tags.impl === TEST_SUPPORT && !inTests) add(lvl, "IMPL_OWNER_FILE", id, `${supportOutsideTests({ ...s, name: ref(id) })}.`);
+    else if (s.tags.impl === "agent" && inTests) add(lvl, "IMPL_OWNER_FILE", id, `${ref(id)} is @impl agent in the test file ${s.file}, which the implementer never edits: a fixture, fake or test helper is @impl test-author.`);
+  }
 
   // orphans
   const tracked = new Set();
@@ -139,6 +158,8 @@ export async function computeDriftFrom(root, index, opts = {}) {
     if (config.orphanScope !== "all" && !tracked.has(s.file)) continue;
     if (s.kind === "class" && taggedClass.has(id)) continue;
     if (s.name.endsWith(".constructor")) continue;
+    // 0.25: untagged code in a test file (fixtures, helpers) is test code, not an orphan; a tagged one is test support
+    if (isTestFile(s.file, config)) continue;
     add("warn", "ORPHAN", id, `${ref(id)} has no @task — add @task T-<n> @impl agent @status skeleton.`, { task: null });
   }
 
@@ -273,7 +294,8 @@ async function intentLints(root, S, L, cfg, add, ref) {
 /** True when tooling legitimately recorded `@status <t>` for this symbol (done approval / review), i.e. not forged by hand. */
 export function wasRecorded(lock, state, sym, id, t) {
   const ts = [...new Set([...(sym?.tags?.task || []), ...lockedTasks(lock?.symbols?.[id])])];
-  if (t === "done") return ts.some((T) => !!(lock?.tasks?.[T]?.doneAt && lock.tasks[T].doneBodyHashes?.[id]));
+  // 0.25: a test-support body locked with the tests counts as recorded done
+  if (t === "done") return ts.some((T) => !!(lock?.tasks?.[T]?.doneAt && lock.tasks[T].doneBodyHashes?.[id])) || !!lock?.symbols?.[id]?.support;
   if (t === "verified") return ts.some((T) => !!state?.reviews?.[T]?.bodyHashes?.[id]);
   return false;
 }

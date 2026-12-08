@@ -56,7 +56,8 @@ export async function run(argv, ctx) {
   const nextCmd = plan.stage === "skeleton" ? `/hitl:test ${T}` : plan.stage === "tests" ? `/hitl:implement ${T}` : null;
   const out = { ok: plan.ok, task: T, stage: plan.stage, by, ...(by === "human-override" ? { override: true } : {}), dryRun: !!v["dry-run"], reasons: plan.reasons,
     warnings: plan.warnings || [], ...(plan.code ? { code: plan.code } : {}), ...(plan.blockedBy?.length ? { blockedBy: plan.blockedBy } : {}), ...(plan.noteAcks?.length ? { acked: plan.noteAcks } : {}), changes: plan.changes,
-    ...(plan.red ? { red: plan.red } : {}), ...(plan.budget ? { budget: plan.budget } : {}), ...(plan.manual?.length ? { manual: plan.manual } : {}) };
+    ...(plan.red ? { red: plan.red } : {}), ...(plan.budget ? { budget: plan.budget } : {}), ...(plan.manual?.length ? { manual: plan.manual } : {}),
+    ...(plan.support?.length ? { support: plan.support } : {}) };
   const warn = () => { if (!json) for (const w of out.warnings) console.log(`⚠️ ${w}`); };
   // 0.16: the RED table (regression tests that pass listed apart), the test budget, the manual checks at done
   const policy = () => {
@@ -74,6 +75,8 @@ export async function run(argv, ctx) {
       if (stub) console.log(`_Info:_ ${stub} test(s) only reached the TODO(impl) sentinel: their assertions are first shown to work when the code turns them green (mutation testing checks them)`);
     }
     if (plan.budget) console.log(`Tests: ${plan.budget.tests} active · budget ${plan.budget.limit} (${plan.budget.newRows} new rows + 2)${plan.budget.extras.length ? ` · extras: ${plan.budget.extras.map((x) => `${x.name} (${x.catches || "no defect named"})`).join("; ")}` : ""}`);
+    // 0.25: test support (@impl test-author) the tests lock locks with the tests
+    if (plan.support?.length) console.log(`Test support (locked with the tests): ${plan.support.map((id) => g.index.symbols[id]?.name || id).join(", ")}`);
     if (plan.manual?.length) { console.log("Manual checks (confirm each before done):"); for (const m of plan.manual) console.log(`- ${m.ac}: ${m.check}${m.override ? ` (⚠️ manual! override: ${m.override})` : ""}`); }
   };
 

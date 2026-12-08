@@ -109,3 +109,11 @@ test("needs_validation security finding: own card tag + blocker line, routed to 
   assert.equal(rep.humanRequired, 1);
   assert.equal(rep.verdict, "WITH FIXES");
 });
+
+test("0.25: a test-support finding (fixOwner test-author) needs the human's tests re-lock", () => {
+  const fs = [F("fake-echo", "important", 90, { lens: "tests", fixOwner: "test-author" })];
+  const d = assignFNumbers(fs, null, 80);
+  assert.equal(computeVerdict({ l0, findings: fs, decisions: d, risk: { symbols: {} }, thr: 80 }).humanRequired, 1);
+  const rep = buildReport({ taskId: "QT-T1", title: "x", l0, findings: { findings: fs }, decisions: null, risk, statuses: {}, lock, index, config: {}, now: "n" });
+  assert.match(rep.markdown, /fix owner: test-author \(you re-lock the tests\)/);
+});

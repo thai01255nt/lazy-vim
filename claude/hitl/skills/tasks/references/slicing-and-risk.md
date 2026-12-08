@@ -64,7 +64,7 @@ the human has seen the set, only the human lowers a risk (the hook refuses your 
   Quick tasks: no spec refs.
 
 ## 6. Symbols and owners
-- Row: `` n. [ ] `Ref` | new|modify|remove | `path/file.ext` | impl: agent|manual | purpose ``. Row order = the tie-break of the implement order (`@prio` = row number); the order itself is callees first over `@calls` (`hitl-index status <T> --work-order`).
+- Row: `` n. [ ] `Ref` | new|modify|remove | `path/file.ext` | impl: agent|manual|test-author | purpose ``. Row order = the tie-break of the implement order (`@prio` = row number); the order itself is callees first over `@calls` (`hitl-index status <T> --work-order`).
 - `Ref` is `Name` or `Class.method` (no path; the file column carries it).
 - `modify` only if the symbol exists now (`hitl-index context <ref> --json` or Grep); `new` only if it does not.
 - `remove` (0.17, `shared/task-changes.md` §4): the task deletes the symbol and every use of it; only a symbol that
@@ -73,7 +73,13 @@ the human has seen the set, only the human lowers a risk (the hook refuses your 
 - File follows PATTERNS-CONVENTIONS (layer dir, naming). A `new` symbol in a file that does not exist yet → note
   `creates file` in purpose.
 - Owner default `agent`. Recommend `manual` when the user said they will write it, or for core domain logic in a high-risk task.
-- Meta `impl:` = `agent` / `manual` if all rows agree, else `mixed`.
+- **Test support** gets `impl: test-author`: a symbol in a test file that is not a test function, such as a fixture
+  (`migrated_database`, `clean_database`), a fake or stub of an external service (`fake_stripe`, `fake_google_sso`), a
+  test data builder or factory, a helper only tests use (`sign_in_as`), or `conftest.py` content. The test-author
+  writes it in `/hitl:test` with the tests, so the implementer can never make a test pass by changing what the test
+  sees (`shared/tag-grammar.md` §2 "Test support"). Its file is expected to be a test file (config `testGlobs` + `extraTestGlobs`); anywhere else is a warning. List a row only when
+  the task adds or changes such a symbol, and give it a TODO flow like any other row.
+- Meta `impl:` = `agent` / `manual` if all code rows agree, else `mixed`. Test-support rows do not count.
 
 ## 7. Test plan
 An AC is a key example of behaviour; a test is code that must earn its place. The plan records a **test decision per

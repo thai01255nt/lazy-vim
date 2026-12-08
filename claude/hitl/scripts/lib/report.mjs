@@ -36,7 +36,8 @@ export function computeVerdict({ l0, findings, decisions, risk, thr }) {
   if (!l0 || (t.fail || 0) + (t.error || 0) > 0 || blocks > 0 || (l0?.trace?.counts?.block || 0) > 0) verdict = "FAIL"; // no L0 evidence → never PASS
   else if (fs.some((f) => ["critical", "important"].includes(f.severity) && !["reject", "defer"].includes(decOf(f)))) verdict = "WITH FIXES";
   const humanSyms = Object.values(risk?.symbols || {}).filter((s) => s.route === "HUMAN").length;
-  const humanFix = fs.filter((f) => f.fixOwner === "human").length;
+  // 0.25: a test-support fix (fixOwner test-author) ends with the human's tests re-lock
+  const humanFix = fs.filter((f) => f.fixOwner === "human" || f.fixOwner === "test-author").length;
   const undecidedCrit = fs.filter((f) => f.severity === "critical" && !decOf(f)).length;
   return { verdict, humanRequired: humanSyms + humanFix + undecidedCrit };
 }
@@ -133,7 +134,7 @@ export function buildReport(o) {
   if (!major.length) L.push("none");
   for (const f of major) {
     const F = decisions.keys[f.key]; const d = decisions.items[F];
-    const owner = f.fixOwner === "human" ? "human" : "agent (test-first)";
+    const owner = f.fixOwner === "human" ? "human" : f.fixOwner === "test-author" ? "test-author (you re-lock the tests)" : "agent (test-first)";
     const dec = d ? `${d.decision}${d.note ? ` (${d.note})` : ""}` : `pending → \`/hitl:review ${o.taskId} fix ${F}\` or reply accept/reject/defer`;
     const nv = f.verdict === "needs_validation"; // upstream security-audit: blocked lead, no severity, human validates
     L.push(`### ${F} [${nv ? "needs_validation" : f.severity} · conf ${confOf(f)}] ${f.title || f.key} — ${f.file || "?"}${f.line ? ":" + f.line : ""}`);

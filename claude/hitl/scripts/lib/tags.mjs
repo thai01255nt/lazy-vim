@@ -9,7 +9,8 @@ const DECID = { test: (x) => DEC_ID_RE.test(x) || LEGACY_DEC_RE.test(x) };
 const LEGACY = { task: LEGACY_TASK_RE, ac: LEGACY_AC_RE };
 const REF = /^(?:[\w./@-]+#)?[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/;
 const ENUMS = {
-  impl: ["agent", "manual"],
+  // 0.25: test-author = test support (fixtures, fakes, builders, test helpers) the test-author writes in /hitl:test
+  impl: ["agent", "manual", "test-author"],
   status: ["skeleton", "wip", "red", "green", "verified", "done"],
   concurrency: ["none", "shared-state", "async", "locks", "io"],
   kind: ["example", "property", "concurrency", "golden", "metamorphic", "regression"],

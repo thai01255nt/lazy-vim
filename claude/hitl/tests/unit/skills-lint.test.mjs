@@ -511,3 +511,35 @@ test("0.21.2: tasks brief table in the docs, upgrade note, version", () => {
   assert.ok(note.length > 30 && /Risk → lane/.test(note) && /migrate/.test(note), "README 0.21.2 note");
   assert.match(JSON.parse(read(".claude-plugin/plugin.json")).version, /^0\.(21\.[2-9]|2[2-9]\.\d+|[3-9]\d\.\d+)$/, "version ≥ 0.21.2");
 });
+
+// 0.25 — test support (`@impl test-author`): one definition in tag-grammar, the skills and agents refer to it
+test("0.25: test support owner in the grammar, skills, agents, templates, upgrade note and version", () => {
+  const tg = read("shared/tag-grammar.md");
+  assert.match(tg, /impl {7}:= "agent" \| "manual" \| "test-author"/);
+  assert.match(tg, /\*\*Test support\*\* \(0\.25, `@impl test-author`\)/);
+  assert.match(read("skills/tasks/references/slicing-and-risk.md"), /impl: agent\|manual\|test-author/);
+  assert.match(read("skills/skeleton/SKILL.md"), /`impl: test-author` rows \(test support/);
+  assert.match(read("skills/test/SKILL.md"), /Test support to write first \(@impl test-author, from the contract only\)/);
+  const ta = read("agents/test-author.md");
+  assert.match(ta, /\*\*Test support first\*\*/);
+  assert.match(ta, /Do not ask for other commands \(docker, dbmate, psql\)/, "no new permissions, stated in the agent");
+  assert.match(read("agents/implementer.md"), /Never edit `@impl test-author` symbols/);
+  assert.match(read("skills/implement/SKILL.md"), /`tasks\[T\]\.testSupport`\) are never in the list/);
+  assert.match(read("skills/implement/references/manual-handoff.md"), /`test-author`\s+\(test support/);
+  assert.match(read("skills/tdd/SKILL.md"), /locked `@impl test-author` bodies/);
+  assert.match(read("skills/review/references/lenses.md"), /a fake that echoes or hard-codes the value a test expects/);
+  assert.match(read("agents/reviewer.md"), /`@impl test-author` symbols \(test support/);
+  assert.match(read("skills/review/references/fix-loop.md"), /^\| `@impl test-author` symbol/m);
+  assert.match(read("skills/sync/SKILL.md"), /SUPPORT_CHANGED/);
+  assert.match(read("skills/flow/references/help.md"), /test support is never implement work/);
+  assert.match(read("shared/templates/skeleton-py.md"), /@task PWR-T4 @impl test-author @status skeleton/);
+  assert.match(read("HUONG-DAN.md"), /`@impl test-author` đã xong ở \/hitl:test/);
+  const readme = read("README.md");
+  const note = readme.slice(readme.indexOf("### Nâng cấp từ 0.24.0"), readme.indexOf("### Nâng cấp từ 0.23.0"));
+  for (const w of ["@impl test-author", "IMPL_OWNER_FILE", "SUPPORT_CHANGED", "/hitl:approve <T> skeleton <symbols>", "Test đã khoá giữ nguyên", "Có cần migrate không", "**/conftest.py",
+    "tag quyết định chủ, đường dẫn chỉ cảnh báo", "extraTestGlobs", "**/testutil/**"]) assert.ok(note.includes(w), `README 0.25 note: ${w}`);
+  assert.doesNotMatch(tg, /refuses one\s+outside a test file/, "placement is a warning, not a refusal");
+  assert.match(tg, /The tag decides the owner, wherever the symbol lives/);
+  assert.match(readme.slice(readme.indexOf("### Cấu hình")), /`extraTestGlobs` \(mặc định `\[\]`\) được nối thêm vào sau/);
+  assert.match(JSON.parse(read(".claude-plugin/plugin.json")).version, /^0\.(2[5-9]|[3-9]\d)\.\d+$/, "version ≥ 0.25.0");
+});

@@ -25,6 +25,8 @@ Code that passes the AC but violates the scenario or its requirement is a
 finding (category intent).
 
 **Scope**: only code this task created or changed (symbols tagged `@task <T>`, their tests, helpers they added).
+`@impl test-author` symbols (test support: fixtures, fakes, builders, test helpers) are test code: the tests lens
+reviews them; the other lenses skip them unless they reach production (e.g. a fake imported by production code).
 Compare the **approved skeleton** (signature, intent, TODO steps in the lock) with the **current** code.
 `git diff`, `git log`, `git show`, `git blame` are allowed for history. `hitl-index context <ref>` for more context.
 
@@ -37,7 +39,7 @@ Compare the **approved skeleton** (signature, intent, TODO steps in the lock) wi
 
 **Every finding needs**: `file` + `line` of the evidence, the symbol id, a concrete trigger (input/sequence that goes wrong),
 why it matters, a suggested fix, and `fixOwner` (`human` when the symbol is `@impl manual` or the fix changes the contract;
-else `agent`).
+`test-author` when the symbol is `@impl test-author`; else `agent`).
 
 **Severity**: `critical` = wrong result, data loss, security hole, crash, deadlock, an AC not met · `important` = missing error
 handling on a real path, resource leak, untested AC/concurrency, scope creep with impact · `minor` = everything else worth noting.
@@ -102,6 +104,12 @@ lists them as suggestions and the fix is a refactor pass (`fix-loop.md` §6). On
   `manual:` ACs need no test: check only that the reason holds (a `none:` reason that hides real logic → finding).
 - Seam fidelity: each test enters at its Test-plan row's seam (the review context lists the Test plan). A lower entry
   without a reason in the row → finding.
+- **Test support** (`@impl test-author` symbols of the task; status lists them in `testSupport`) is test code, judged
+  like a test: does it let wrong code pass? Findings, severity `important` when an AC could break unnoticed:
+  a fake that echoes or hard-codes the value a test expects instead of modelling the service; a fixture that
+  pre-creates the rows or state a test asserts on; a fixture that skips the real setup the code depends on (migrations,
+  constraints) so a broken schema passes; a helper that swallows the error a test expects; a builder whose defaults
+  match the expected result. fixOwner `test-author`.
 - Each test-patterns §2 tell (mocked project module, call assertion on an internal collaborator, **side channel** such as
   reading a repo's array instead of its query, tautology, shape-only, avoid word in a title) → one finding naming the
   tell. Severity `important` if it would let an AC break unnoticed, else `minor` (a private-helper test: category

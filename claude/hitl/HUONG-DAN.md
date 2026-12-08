@@ -160,7 +160,7 @@ Project đã dùng hitl ≤ 0.12 (mã kiểu `T-12`, `D-1`, `ACC-R3`) → chạy
 /hitl:approve PWR-T2            # khoá khung
 /hitl:test PWR-T2               # Claude viết test (phải fail trước khi có code)
 /hitl:approve PWR-T2 tests      # khoá test
-/hitl:implement PWR-T2          # Claude code hàm `@impl agent`; hàm `@impl manual` là của bạn
+/hitl:implement PWR-T2          # Claude code hàm `@impl agent`; hàm `@impl manual` là của bạn; `@impl test-author` đã xong ở /hitl:test
 /hitl:review PWR-T2             # finding quan trọng sẽ hỏi bạn
 /hitl:approve PWR-T2 done       # bạn chốt
 ```
@@ -180,6 +180,8 @@ Chỉ **bạn** gõ được `/hitl:approve`.
 - Mỗi test phải nêu lỗi nó bắt (`@catches`); test thêm ngoài plan cũng vậy. Mỗi task ≤ số dòng `new` + 2 test (vượt
   chỉ cảnh báo). Tên test là hành vi, không chứa id (id nằm trong `@ac`).
 - Muốn tỉa test: `hitl-index tests audit <change>` liệt kê ứng viên; bạn chọn, rồi `/hitl:approve <T> tests`.
+- Fixture, fake, builder chỉ test dùng (0.25) mang `@impl test-author` và nằm trong file test. Test-author viết chúng
+  trong `/hitl:test` cùng test, `/hitl:approve <T> tests` khoá chúng cùng test, và implementer không bao giờ sửa chúng.
 
 ### Để Claude build hết rồi review một lần (nâng cao)
 ```

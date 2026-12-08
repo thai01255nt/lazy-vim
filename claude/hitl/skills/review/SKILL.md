@@ -135,6 +135,9 @@ Follow `references/fix-loop.md`. Summary:
      (contract pack + finding text) → fresh run shows it red → `hitl:implementer` makes it green (slice via
      `hitl-index context <ref> --out .hitl/index/contracts/<T>.impl.md`) → fresh `hitl-index test --task <T> --json`.
    - `@impl manual` symbol → print the finding as a `_Yours:_` TODO card for the human (file:line, evidence, suggested fix). Never edit it.
+   - `@impl test-author` symbol (test support) → `hitl:test-author` rewrites it from the contract pack plus the finding,
+     a fresh `hitl-index test --task <T> --json` shows the tests it now fails, and the human re-locks with
+     `/hitl:approve <T> tests` (fix-loop §3). The implementer never edits it.
    - category `structure` (refactor suggestion, never a blocker) → refactor pass under green, untouched tests (fix-loop §6).
    - contract / intent / scope findings (category intent, todo-flow, scope) → human: they may need a skeleton change +
      `/hitl:approve <T>`. Print what would change and offer `amend F-n`; do not edit locked signatures or docstrings.

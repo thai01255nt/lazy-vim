@@ -77,6 +77,25 @@ class DiscountInput:
     # TODO(impl): define reason/audit fields
 ```
 
+## Test support stub (`@impl test-author`: fixture, fake, builder, test helper)
+
+Same shape as a function stub, in a test file (`tests/conftest.py`, `tests/fakes.py`). The test-author writes the body
+in `/hitl:test`, before the RED check, so a test fails inside the code under test and never inside the fixture
+(`../tag-grammar.md` §2 "Test support"). The intent says what the tests may rely on (state, recorded calls), never
+the value a test expects.
+
+```py
+@pytest.fixture
+def fake_stripe() -> FakeStripe:
+    """A Stripe stand-in that records every charge and answers with the configured outcome.
+
+    @task PWR-T4 @impl test-author @status skeleton @prio 4
+    @concurrency none
+    """
+    # TODO(impl): 1. start with no charges and a success outcome
+    raise NotImplementedError("TODO(impl): fake_stripe")
+```
+
 ## Test stubs (one per `new` test-plan row; no assertions yet)
 
 unittest (default when pytest is absent):

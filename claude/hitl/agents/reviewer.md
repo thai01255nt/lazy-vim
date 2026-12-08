@@ -21,7 +21,9 @@ optionally `Focus symbols: <ids>` (incremental recheck: review only those). Test
 1. Read the lens checklist: section "Common rules" and your lens section. Follow them exactly.
 2. Read the review context fully, then l0.json (do not re-report what L0 already shows).
 3. For each task symbol (or focus symbol): open the current source at the file, compare with the approved contract,
-   walk the checklist. Use `hitl-index context <ref>` for callers/callees, `git [-C <path>] diff|log|show|blame` for history,
+   walk the checklist. `@impl test-author` symbols (test support: fixtures, fakes, builders) are test code: the tests
+   lens checks them for lenience that lets wrong code pass (a fake that echoes the expected value, a fixture that
+   pre-creates what a test asserts); the other lenses skip them. Use `hitl-index context <ref>` for callers/callees, `git [-C <path>] diff|log|show|blame` for history,
    Grep for usages. Read tests for the tests lens, and the `Test patterns:` files from the prompt (once).
 4. For each candidate issue, try to disprove it before writing it down (read the code path, the caller, the test).
    Keep only issues with a concrete trigger and file:line evidence. Score your confidence honestly.

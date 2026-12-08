@@ -396,6 +396,53 @@ describe(`hooks (${REAL ? "real P1 lib" : "stub P1 lib"})`, () => {
     assertSilent(pre(root, "Write", { file_path: f, content: FILES["src/svc.ts"] + "\nSYNTAX_ERROR {{{\n" + (REAL ? "export function (" : "") }, "hitl:implementer"));
   });
 
+  test("0.25 test support (@impl test-author): the test-author edits it; the implementer never; once locked with the tests, nobody else", async () => {
+    const { root, api } = await mkProject();
+    const support = (name) => `/**
+ * A mailer that records every message it is asked to send.
+ * @task QT-T1 @impl test-author @status skeleton @prio 3
+ * @concurrency none
+ */
+export function ${name}(): string[] {
+  return [];
+}
+`;
+    fs.writeFileSync(path.join(root, "tests/support.ts"), support("fakeMailer"));
+    fs.writeFileSync(path.join(root, "src/fake.ts"), support("fakeClock"));
+    await api.updateIndex(root, null, { full: true });
+    const index = await api.readIndex(root);
+    const lockFile = path.join(root, ".hitl/index/skeleton.lock.json");
+    const L = JSON.parse(fs.readFileSync(lockFile, "utf8"));
+    const entry = (S, extra = {}) => ({ task: "QT-T1", impl: "test-author", signature: S.signature, intent: S.intent, todos: [], sigHash: S.sigHash, intentHash: S.intentHash, todoHash: S.todoHash, approvedAt: "x", approvedBy: "human", ...extra });
+    const sup = Object.values(index.symbols).find((s) => s.file === "tests/support.ts" && /fakeMailer$/.test(s.name));
+    const clk = Object.values(index.symbols).find((s) => s.file === "src/fake.ts" && /fakeClock$/.test(s.name));
+    assert.ok(sup && clk, "support symbols indexed");
+    L.symbols[sup.id] = entry(sup);
+    L.symbols[clk.id] = entry(clk);
+    fs.writeFileSync(lockFile, JSON.stringify(L, null, 2) + "\n");
+    const body = (f) => ({ file_path: path.join(root, f), old_string: "return [];", new_string: "return [\"sent\"];" });
+    // skeleton locked, body not locked yet: the test-author and the main thread may write it; the implementer never
+    assertSilent(pre(root, "Edit", body("tests/support.ts"), "hitl:test-author"));
+    assertSilent(pre(root, "Edit", body("tests/support.ts")));
+    assertDeny(pre(root, "Edit", body("tests/support.ts"), "hitl:implementer"), /implementer never edits tests/);
+    // outside the test globs (approvable with an IMPL_OWNER_FILE warning, e.g. a Rust #[cfg(test)] module in src/lib.rs):
+    // the path rule does not apply, the tag rule still denies the implementer
+    assertDeny(pre(root, "Edit", body("src/fake.ts"), "hitl:implementer"), /fakeClock is @impl test-author \(test support\): the test-author writes it in \/hitl:test/);
+    assertSilent(pre(root, "Edit", body("src/fake.ts")));
+    // the tag alone decides, before any lock entry exists for the symbol
+    fs.writeFileSync(path.join(root, "src/draft.ts"), support("fakeQueue"));
+    assertDeny(pre(root, "Edit", body("src/draft.ts"), "hitl:implementer"), /fakeQueue is @impl test-author \(test support\)/);
+    // locked with the tests (lock.symbols[id].support): only the test-author changes the body
+    L.symbols[sup.id] = entry(sup, { support: { task: "QT-T1", bodyHash: sup.bodyHash, lockedAt: "x", lockedBy: "human" } });
+    L.symbols[clk.id] = entry(clk, { support: { task: "QT-T1", bodyHash: clk.bodyHash, lockedAt: "x", lockedBy: "human" } });
+    fs.writeFileSync(lockFile, JSON.stringify(L, null, 2) + "\n");
+    assertDeny(pre(root, "Edit", body("tests/support.ts")), /Locked test support fakeMailer; it changes only via \/hitl:test \+ \/hitl:approve <T> tests/);
+    assertDeny(pre(root, "Edit", body("src/fake.ts")), /Locked test support fakeClock/);
+    assertSilent(pre(root, "Edit", body("tests/support.ts"), "hitl:test-author"));
+    // the docstring of a locked support symbol stays editable by the main thread (e.g. /hitl:tidy); the body does not
+    assertSilent(pre(root, "Edit", { file_path: path.join(root, "tests/support.ts"), old_string: "records every message", new_string: "keeps every message" }));
+  });
+
   test("0.12: implementer body edits are denied while the task's change waits for another change; allowed once it is archived", async () => {
     const { root } = await mkProject();
     const lf = path.join(root, ".hitl/index/skeleton.lock.json");

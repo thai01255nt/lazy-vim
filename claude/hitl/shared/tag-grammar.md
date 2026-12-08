@@ -17,7 +17,7 @@ RESERVED   := task | impl | status | prio | calls | concurrency | covers | ac | 
 value      := text up to the next WS "@" RESERVED, or end of line, trimmed
 task       := TASKID (SEP TASKID)*                          TASKID := KEY "-T" [0-9]+   KEY := [A-Z]{2,5}
 SEP        := ("," | WS) WS*                               (list items: commas and/or spaces, 0.16)
-impl       := "agent" | "manual"
+impl       := "agent" | "manual" | "test-author"
 status     := "skeleton" | "wip" | "red" | "green" | "verified" | "done"
 prio       := [0-9]+
 calls      := REF (SEP REF)*                            REF := QualName | relpath "#" QualName
@@ -64,6 +64,22 @@ catches    := free text: the production defect that makes the test fail (tests o
   both columns."), and a contract task removes it.
 - Invalid value → index warning `BAD_TAG` (a pre-0.13 `T-n`/`D-n` item says to run `/hitl:migrate`). Repeated list tags merge; a repeated scalar keeps the last value.
 - `@status` is written by tooling only (`hitl-index status --sync-tags`). Skeletons start at `skeleton`.
+- **Test support** (0.25, `@impl test-author`): a code symbol that only tests use, such as a fixture, a fake or stub of
+  an external service, a test data builder or a test helper (`migrated_database`, `fake_stripe`, `sign_in_as`). It is
+  test code, so the test side writes it: the test-author writes its body in `/hitl:test`, in the same pass as the test
+  bodies and from the contract pack only. Rules:
+  - The tag decides the owner, wherever the symbol lives. A test file is expected (config `testGlobs` plus
+    `extraTestGlobs`, e.g. `tests/**`, `**/conftest.py`, `**/testutil/**`). Anywhere else, the skeleton approval and
+    drift give the warning `IMPL_OWNER_FILE`, and approving it is the human's confirmation. The test-author reads and
+    writes only test files, so the human writes such a body before the tests lock (e.g. a Rust `#[cfg(test)]` module in
+    `src/lib.rs`); a folder that holds only test code belongs in `extraTestGlobs` instead. An `@impl agent` symbol in a
+    test file gets the same warning, because the implementer never edits test files.
+  - The tests lock (`/hitl:approve <T> tests`) refuses while it still has the sentinel or open `TODO(impl)` steps, so
+    the RED check runs through the real fixture. The lock then records its body (`support` in the lock entry).
+  - Its status is `skeleton` until written, `wip` until locked, then `done`. It is never implement work: implement
+    skips it, the work order leaves it out, mutation and `SYMBOL_NO_TEST` ignore it.
+  - The implementer never edits it. Once locked, only the test-author changes its body, through the same path as a
+    locked test: `/hitl:test <T>`, then `/hitl:approve <T> tests`. A body changed since the lock is drift `SUPPORT_CHANGED`.
 - One symbol, several tasks (a later task's `modify` row appends its id: `@task PWR-T2, PWR-T3`): status is computed per task.
   For task T it is `skeleton` while the sentinel or open `TODO(impl)` steps of T remain; a done task stays done when a
   later task changes the symbol. `@status` shows the lowest; `hitl-index status <T>` shows T's.
@@ -81,7 +97,7 @@ catches    := free text: the production defect that makes the test fail (tests o
 | tag | on | meaning |
 |---|---|---|
 | `@task` | code | owning task(s), oldest first |
-| `@impl` | code | who writes the body: `agent` or `manual` (human). Only the human flips it. |
+| `@impl` | code | who writes the body: `agent` (the implementer), `manual` (the human) or `test-author` (test support, §2). Only the human flips it. |
 | `@status` | code | computed lifecycle state (tooling) |
 | `@prio` | code | tie-break of the implement order inside the task working on it now (1 = first); the order itself is callees first over `@calls` (`hitl-index status <T> --work-order`) |
 | `@calls` | code | declared collaborators; drift reports undeclared/missing calls; also orders implement work (callees in the same task first) |

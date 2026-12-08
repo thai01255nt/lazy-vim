@@ -517,6 +517,15 @@ async function main(input) {
     if (S.kind === "test" && ltests[S.id] && R !== "test-author" && (!N || N.bodyHash !== S.bodyHash || N.intentHash !== S.intentHash)) {
       deny(`Locked test ${ref}; tests change only via /hitl:test + /hitl:approve <T> tests`);
     }
+    // 0.25: test support (@impl test-author: fixtures, fakes, builders, test helpers) is test code. The implementer
+    // never edits it; once its body is locked with the tests, only the test-author changes it (like a locked test)
+    const support = ((S.tags && S.tags.impl) || (lsyms[S.id] && lsyms[S.id].impl)) === "test-author";
+    if (support && R === "implementer" && changed) {
+      deny(`${ref} is @impl test-author (test support): the test-author writes it in /hitl:test; the implementer never edits it. Report the problem instead`);
+    }
+    if (support && lsyms[S.id] && lsyms[S.id].support && R !== "test-author" && (!N || N.bodyHash !== S.bodyHash)) {
+      deny(`Locked test support ${ref}; it changes only via /hitl:test + /hitl:approve <T> tests`);
+    }
     if (R === "implementer" && lsyms[S.id] && (!N || N.sigHash !== S.sigHash || N.intentHash !== S.intentHash || tagsKey(N.tags) !== tagsKey(S.tags))) {
       deny(`Locked contract ${ref}: signature, docstring and @tags are frozen; report contractIssue instead`);
     }

@@ -41,7 +41,7 @@ Never write business logic here. Bodies are TODO(impl) steps + the sentinel (or 
 ## 2. Load (no questions)
 - The task section (ACs, Symbols, Test plan, Notes) and the design decisions its `**Why**` cites (`<KEY>-D<n>` in the change's
   `design.md`; `hitl-index context <T> --json` shows them with the AC scenarios).
-- `.hitl/docs/PATTERNS-CONVENTIONS.md`; `.hitl/hitl.config.json` (`commands.test`, `commands.typecheck`, `testGlobs`).
+- `.hitl/docs/PATTERNS-CONVENTIONS.md`; `.hitl/hitl.config.json` (`commands.test`, `commands.typecheck`, `testGlobs`, `extraTestGlobs`).
 - `hitl-index context <T> --json` → existing targets, callers, neighbours, public types.
 - The skeleton pattern file(s) for the languages involved and `tag-grammar.md`.
 
@@ -72,12 +72,19 @@ For each row (`@prio` = row number; it only breaks ties — implement order is c
 - Signatures for testability (`${CLAUDE_PLUGIN_ROOT}/shared/test-patterns.md` §3–§4): take ports in (repo, mailer,
   clock), one method per external operation, return results. A behaviour a test could only see through a side channel
   → reshape the signature now and say so at the gate.
-- New classes that host the stubs: intent + `@task <T> @impl agent @status skeleton` (avoids ORPHAN), no sentinel.
+- New classes that host the stubs: intent + `@task <T> @impl agent @status skeleton` (avoids ORPHAN), no sentinel
+  (`@impl test-author` for a class that hosts test support, such as a fake).
 - Types/interfaces used by signatures: full field types, no sentinel. Unknown fields → `// TODO(impl): define …`.
 - A needed helper not in `### Symbols` → add a row to the task's `### Symbols` (same format, next number) and stub it;
   list it in its caller's `@calls` (that, not the row position, puts it before the caller in the work order);
   mention it at the gate. Never add helpers silently.
 - Respect `@impl manual` rows: stub only, same as agent rows (the human writes the body later).
+- `impl: test-author` rows (test support: fixtures, fakes, test data builders, helpers only tests use): the same stub
+  shape, in the row's file, which is expected to be a test file (config `testGlobs` + `extraTestGlobs`;
+  `skeleton-py.md` § Test support stub). Outside one the approval warns `IMPL_OWNER_FILE` and the human writes the body,
+  because the test-author opens only test files. The intent
+  says what the tests may rely on, never the value a test expects. The test-author writes the body in `/hitl:test`.
+  A fixture or fake a test stub needs but the rows lack → add an `impl: test-author` row, as for a helper.
 
 ## 4. Write test stubs
 - One stub per `new` row of the `### Test plan`, in AC order (AC1 first), in the project's test location and framework
@@ -96,6 +103,8 @@ For each row (`@prio` = row number; it only breaks ties — implement order is c
 ## 5. Index and validate (loop until clean, max 3)
 1. `hitl-index index <changed files…> --json`.
 2. `hitl-index drift --task <T> --json`. Fix every warn about this task: missing/bad tags (`BAD_TAG`), `ORPHAN`,
+   `IMPL_OWNER_FILE` (test support outside a test file, or `@impl agent` in a test file: move it, or keep it when it
+   is meant to be there, e.g. a Rust `#[cfg(test)]` module, and say so in the gate),
    `AMBIGUOUS_REF` / unresolved `@calls`, `new`/`shared` ACs without a stub, `PARSE_ERROR`, ids in intent prose
    (`INTENT_TASK_REF`).
 3. `hitl-index tasks --check --json` (Symbols refs must resolve).
@@ -111,6 +120,7 @@ Skeleton <T> — <title>  (risk: high (security) | <n> symbols | <m> test stubs)
 |------|------------------------|----------------------------|--------|-------------------------------|------------|----------------|
 | 1    | UserService.createUser | src/services/userService.ts| agent  | UserRepo.findByEmail, …save   | 3          | AC1, AC2       |
 | 2    | UserRepo.findByEmail   | src/repo/userRepo.ts       | manual | —                             | 2          | AC1            |
+| 3    | fakeMailer             | tests/support/fakeMailer.ts| test-author | —                        | 1          | test support   |
 
 Open in your editor:
 - src/services/userService.ts
@@ -119,7 +129,7 @@ Open in your editor:
 <added helpers / typecheck notes / drift leftovers, if any>
 
 <intent diff per modify row: approved → new>
-Review/edit in your editor (you may change signatures, intents, @impl owners, add/remove stubs).
+Review/edit in your editor (you may change signatures, intents, @impl owners (agent, manual, test-author), add/remove stubs).
 Then: /hitl:approve <T>  •  or tell me what to change.
 ```
 Intent diff: for each `modify` row show the approved intent → the new one (drift `INTENT_CHANGED` `approved.intent` /

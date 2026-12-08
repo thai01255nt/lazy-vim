@@ -2,7 +2,7 @@
 import { promises as fs, existsSync } from "node:fs";
 import { join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadConfig } from "./config.mjs";
+import { loadConfig, testGlobsOf, isTestFile } from "./config.mjs";
 import { paths } from "./project.mjs";
 import { readJson } from "./fsutil.mjs";
 import { resolveRef } from "./graph.mjs";
@@ -164,7 +164,8 @@ export async function buildContext(root, target, { contract = false, budget = 12
     if (!t.id) { sections.push({ text: `### ${n}. ${t.row.ref} — impl: ${t.row.impl} — status: not in index — file: ${t.row.file} (${t.row.change})\n${t.row.purpose}` }); continue; }
     const s = S[t.id];
     const parent = s.parent && S[s.parent] ? ` (${s.kind} of ${S[s.parent].exported ? "exported " : ""}${S[s.parent].kind} ${S[s.parent].name})` : ` (${s.exported ? "exported " : ""}${s.kind})`;
-    const out = [`### ${n}. ${s.name} — impl: ${s.tags.impl || t.row?.impl || "?"} — status: ${statusOf(t.id)} — file: ${s.file}${parent}`];
+    const impl = s.tags.impl || t.row?.impl || "?";
+    const out = [`### ${n}. ${s.name} — impl: ${impl}${impl === "test-author" ? " (test support: the test-author writes it with the tests)" : ""} — status: ${statusOf(t.id)} — file: ${s.file}${parent}`];
     if (t.row?.purpose) out.push(`purpose: ${t.row.purpose}`);
     out.push("```" + fence(s.file.endsWith(".py") ? "py" : "ts"), await source(s), "```");
     const l = lock.symbols[t.id];
@@ -234,15 +235,25 @@ export async function buildContext(root, target, { contract = false, budget = 12
       const L = await fileLines(f);
       bodies.push(`#### ${f}`, "```" + (f.endsWith(".py") ? "py" : "ts"), L.join("\n").trimEnd(), "```");
     }
-    if (!testFilesAll.size) out.push(`- none yet; test globs: ${config.testGlobs.join(", ")}`, `import paths (from project root): ${[...files].sort().join("; ")}`);
+    if (!testFilesAll.size) out.push(`- none yet; test globs: ${testGlobsOf(config).join(", ")}`, `import paths (from project root): ${[...files].sort().join("; ")}`);
     sections.push({ text: out.join("\n") });
     if (bodies.length) sections.push({ text: bodies.join("\n"), drop: "testBodies" });
   }
+
+  // 0.25: test support (@impl test-author) of the task: the test-author writes these bodies with the tests, from this
+  // contract, before the RED check; the implementer never edits them
+  const support = ids.filter((id) => (S[id].tags?.impl || lock.symbols?.[id]?.impl) === "test-author");
+  if (contract && support.length) sections.push({ text: ["\n## Test support (written with the tests)",
+    "Fixtures, fakes, test data builders and test helpers of this task. Write their bodies in the same pass as the tests,",
+    "from this contract only (signature, intent, TODO(impl) steps). They must work for real (no sentinel left), so the RED",
+    "check fails inside the code under test, never inside a fixture. A fake never echoes the value a test expects.",
+    ...support.map((id) => `- ${S[id].name} — ${S[id].file} — status: ${statusOf(id)}${isTestFile(S[id].file, config) ? "" : " — not a test file: the human writes it, skip it"}`)].join("\n") });
 
   const testCmd = task ? `hitl-index test --task ${task.id}` : `hitl-index test --symbol ${S[ids[0]].name}`;
   sections.push({ text: ["\n## Rules",
     "- Do not change signatures, docstrings or @tags of locked symbols. Do not edit tests. Follow TODO(impl) steps in order; turn them into \"// n. step\" comments. Leave steps scoped to another task (TODO(impl <KEY>-T<n>)).",
     "- Reword pseudo-code steps into ≤8-word intent labels without ids; delete numbered step comments inside classes/enums.",
+    ...(support.length ? ["- impl: test-author targets are test support: the test-author writes them in /hitl:test and they are locked with the tests; the implementer never edits them."] : []),
     `- Test command: ${testCmd}`].join("\n") });
 
   const render = (maxCallers, dropped) => sections.filter((s) => !dropped.has(s.drop)).map((s) => {

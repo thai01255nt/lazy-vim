@@ -1,7 +1,7 @@
 // P2 — `hitl-index l0 <T> [--json]`: deterministic gates → reviews/<T>/l0.json (§E.8)
 import { parseArgs } from "node:util";
 import { join } from "node:path";
-import { loadApi, p2paths, writeJsonSorted, CODE_KINDS, readLock, taskSymbolIds, taskTestIds, testOwner } from "../lib/lock.mjs";
+import { loadApi, p2paths, writeJsonSorted, CODE_KINDS, readLock, taskSymbolIds, taskTestIds, testOwner, isTestSupport } from "../lib/lock.mjs";
 import { mutationRequiredFor } from "../lib/config.mjs";
 import { testBudget } from "../lib/testplan.mjs";
 import { executeTest, runShell, buildCommand } from "../lib/runner.mjs";
@@ -73,6 +73,7 @@ export async function computeL0(root, config, T) {
   const configured = Object.values(config?.commands?.mutation || {}).some(Boolean);
   const perSymbol = {}; let missing = 0; let low = 0; const thr = config?.mutationThreshold ?? 0.8;
   for (const id of symIds) {
+    if (isTestSupport(index.symbols[id], t.lock?.symbols?.[id])) continue; // 0.25: test support is not mutated
     const m = state.mutation[id];
     if (m && m.bodyHash === index.symbols[id]?.bodyHash) { perSymbol[id] = { score: m.score, survivors: m.survivors }; if (m.score < thr) low++; }
     else if (!index.symbols[id]?.stub) missing++;

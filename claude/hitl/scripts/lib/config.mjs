@@ -17,9 +17,16 @@ export const DEFAULTS = Object.freeze({
   languages: ["*"],
   exclude: ["node_modules/**", "dist/**", "build/**", "out/**", "coverage/**", ".venv/**", "venv/**", "**/__pycache__/**", ".git/**", ".claude/**", ".hitl/**",
     "target/**", "vendor/**", ".gradle/**", ".dart_tool/**", "_build/**", "Pods/**"],
-  testGlobs: ["tests/**", "test/**", "**/__tests__/**", "**/*.test.*", "**/*.spec.*", "**/test_*.py", "**/*_test.py",
+  testGlobs: ["tests/**", "test/**", "**/__tests__/**", "**/*.test.*", "**/*.spec.*", "**/test_*.py", "**/*_test.py", "**/conftest.py",
     "**/src/test/**/*.{java,kt,kts,scala,groovy}", "**/*_test.go", "**/*_spec.{rb,lua}", "**/*_test.{rb,exs,dart,lua,sh,c,cc,cpp,rs}", "**/test/**/*_test.exs",
-    "**/*{Test,Tests,Spec}.{java,kt,scala,groovy,cs,swift,php}", "**/*.bats"],
+    "**/*{Test,Tests,Spec}.{java,kt,scala,groovy,cs,swift,php}", "**/*.bats",
+    // 0.25: test-only locations of common stacks (RSpec/busted, Playwright, Cypress, Gradle test fixtures and
+    // integration-test source sets, Go test helpers, Jest/Vitest/CRA setup files, .NET test projects). Ambiguous
+    // folders (mocks/, testing/, helpers/) stay out: a project adds them with extraTestGlobs
+    "spec/**", "e2e/**", "cypress/**", "**/src/testFixtures/**", "**/src/integrationTest/**", "**/testutil/**",
+    "**/{jest,vitest}.setup.*", "**/setupTests.*", "**/*.Tests/**"],
+  // 0.25: appended to testGlobs, so a project adds paths without copying the default list
+  extraTestGlobs: [],
   adapters: { ts: "auto", py: "py-ast" },
   customAdapters: {},
   commands: { test: { ts: null, py: null }, lint: null, typecheck: null, mutation: { ts: null, py: null } },
@@ -176,7 +183,9 @@ export function langOf(rel, config = DEFAULTS) {
   return lang && isEnabled(lang, config) ? lang : null;
 }
 
-export const isTestFile = (rel, config = DEFAULTS) => matchGlob(rel, config.testGlobs || []);
+/** All test globs of a config: `testGlobs` plus `extraTestGlobs` (0.25). */
+export const testGlobsOf = (config = DEFAULTS) => [...(config?.testGlobs || []), ...(config?.extraTestGlobs || [])];
+export const isTestFile = (rel, config = DEFAULTS) => matchGlob(rel, testGlobsOf(config));
 
 // --- runner detection for `init` ---
 export async function detectCommands(root) {

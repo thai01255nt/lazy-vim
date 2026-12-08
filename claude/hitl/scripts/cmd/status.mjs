@@ -272,7 +272,8 @@ export async function run(argv, ctx) {
       // with a task: its symbols' status for that task (a symbol shared with an earlier task is judged on T's work)
       const pick = T ? Object.fromEntries(Object.entries(statuses.symbols).filter(([id]) => statuses.tasks[T].symbols.includes(id)).map(([id, st]) => [id, statuses.tasks[T].symbolStatus?.[id] || st])) : statuses.symbols;
       const enrich = (id, st) => { const m = tmeta(id); const items = (drift?.items || []).filter((i) => i.task === id);
-        return { ...st, workOrder: taskWorkOrder(st.targets || st.symbols || [], index, m, api), title: m.title || null, prio: m.prio || null, file: m.file || null, blockedBy: m.blockedBy || [],
+        // 0.25: test support (@impl test-author) is written by /hitl:test, never implement work: not in the work order
+        return { ...st, workOrder: taskWorkOrder((st.targets || st.symbols || []).filter((x) => !(st.testSupport || []).includes(x)), index, m, api), title: m.title || null, prio: m.prio || null, file: m.file || null, blockedBy: m.blockedBy || [],
           drift: { block: items.filter((i) => i.level === "block").length, warn: items.filter((i) => i.level === "warn").length, info: items.filter((i) => i.level === "info").length },
           trace: taskTrace(trace, id), linear: linear?.perTask?.[id] ?? null, notes: (ni.byTask[id] || []).map(({ id: n, title, status, kind, apply, via }) => ({ id: n, title, status, kind, via, apply })),
           amend: m.amend || null, kind: m.kind || null, ...(m.dropped ? { dropped: m.dropped } : {}), ...(m.superseded?.length ? { superseded: m.superseded } : {}),
@@ -313,10 +314,13 @@ export async function run(argv, ctx) {
       console.log(`| ${id} | ${m.title || ""} | ${m.prio || ""} | ${s.risk}${s.override ? " ⚠️ override" : ""}${s.testOverride ? ` ⚠️ test override${unrec ? " (no brief record)" : ""}` : ""} | ${s.status}${m.amend ? ` (${m.amend}${m.kind ? ` ${m.kind}` : ""})` : ""}${nb.length ? ` ${nb.map((x) => `_Note ${x.id}_`).join(" ")}` : ""}${h ? ` _Held:_ ${h.amend}` : ""}${th ? ` _Held:_ ${th.reason === "draft" ? "draft task set" : "tasks brief"}` : ""}${waitOf(id) ? ` _Waits:_ ${waitOf(id).for.map((f) => f.change).join(",") || "amend"}` : ""} | ${h ? h.apply : th ? th.apply : s.next || "—"} |`); }
     if (byWork) {
       for (const [id] of rows) {
-        const syms = statuses.tasks[id].targets || statuses.tasks[id].symbols;
-        if (!syms.length) continue;
+        const sup = statuses.tasks[id].testSupport || [];
+        const syms = (statuses.tasks[id].targets || statuses.tasks[id].symbols).filter((x) => !sup.includes(x));
+        if (!syms.length && !sup.length) continue;
         console.log(`\n${T ? "" : `### ${id}\n`}| # | prio | symbol | impl | status | reasons |\n|---|---|---|---|---|---|`);
         taskWorkOrder(syms, index, tmeta(id), api).forEach((sid, i) => { const S = index.symbols[sid]; const st = statuses.tasks[id].symbolStatus?.[sid] || statuses.symbols[sid]; console.log(`| ${i + 1} | ${S?.tags?.prio ?? "?"} | ${S?.name || sid} | ${S?.tags?.impl || "?"} | ${st?.status} | ${(st?.reasons || []).join("; ")} |`); });
+        // 0.25: test support is written by /hitl:test and locked with the tests: listed apart, never implement work
+        for (const sid of sup) { const S = index.symbols[sid]; const st = statuses.tasks[id].symbolStatus?.[sid] || statuses.symbols[sid]; console.log(`| — | ${S?.tags?.prio ?? "?"} | ${S?.name || sid} | test-author | ${st?.status} | ${(st?.reasons || []).join("; ")} |`); }
       }
     } else if (T) {
       console.log("\n| symbol | impl | status | reasons |\n|---|---|---|---|");

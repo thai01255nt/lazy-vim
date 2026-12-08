@@ -23,7 +23,9 @@ files and the code they drive, never `.hitl/`.
 - A task id in the request, or `.hitl/` exists and the work belongs to a hitl change (`hitl-index status --brief --soft`
   lists the active changes; Grep the files you will touch for `@task`: a symbol tagged with an unfinished task) →
   `_Stop:_ This is part of <T or change>: /hitl:flow routes it (/hitl:test, then /hitl:implement).` Stop.
-- Never edit locked tests or `@impl manual` bodies (the hooks deny it anyway).
+- Never edit locked tests, `@impl manual` bodies or locked `@impl test-author` bodies (test support of a hitl task:
+  fixtures, fakes, builders; the hooks deny it anyway). A fixture or fake you add here for your own tests is plain test
+  code with no tags.
 - High-risk work (`${CLAUDE_PLUGIN_ROOT}/skills/tasks/references/slicing-and-risk.md` §4: security, persisted data,
   public API, concurrency, a new domain concept) → add `_Tip:_ High risk: /hitl:plan gives it a spec and gates.` to the seam
   question (§2).

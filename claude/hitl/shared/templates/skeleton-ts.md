@@ -56,6 +56,24 @@ findByEmail(email: string): User | undefined {
 
 Add the sentinel only when the whole body will be rewritten. Omit `@calls` when there are none.
 
+## Test support stub (`@impl test-author`)
+
+A fake, builder or test helper in a test file (e.g. `tests/support/fakeMailer.ts`) has the function stub shape with
+`@impl test-author`. The test-author writes its body in `/hitl:test`, before the RED check (`../tag-grammar.md` §2
+"Test support").
+
+```ts
+/**
+ * A mailer that records every message it is asked to send.
+ * @task PWR-T12 @impl test-author @status skeleton @prio 4
+ * @concurrency none
+ */
+export function fakeMailer(): FakeMailer {
+  // TODO(impl): 1. keep sent messages in order
+  throw new Error("TODO(impl): fakeMailer");
+}
+```
+
 ## New class holding stubs
 
 ```ts

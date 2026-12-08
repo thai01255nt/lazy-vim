@@ -2,6 +2,8 @@
 
 The human owns this function. You prepare everything they need, stop, and verify afterwards.
 You never edit its body, signature or docstring (the PreToolUse hook denies it).
+Owners (`shared/tag-grammar.md` §3): `agent` (the implementer), `manual` (the human, this hand-off) and `test-author`
+(test support, written by `/hitl:test`; never handed off here).
 
 ## 1. Build the slice
 
