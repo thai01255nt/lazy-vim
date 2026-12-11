@@ -92,11 +92,19 @@ if vim.fn.has("wsl") == 1 then
     return env:find("\0SSH_CONNECTION=", 1, true) ~= nil
   end
 
+  -- Over SSH, also write the Windows clipboard (as tmux's copy-command does), since apps on this machine read it: fish's
+  -- Ctrl-V runs `powershell.exe Get-Clipboard`. UTF-16LE keeps Vietnamese text intact through clip.exe.
   local function copy(reg)
     local send = osc52.copy(reg)
     return function(lines, regtype)
       last[reg] = lines
       send(lines, regtype)
+      if reg == "+" and over_ssh() then
+        vim.system(
+          { "sh", "-c", "iconv -f utf-8 -t utf-16le | /mnt/c/Windows/System32/clip.exe" },
+          { stdin = table.concat(lines, "\n") }
+        )
+      end
     end
   end
 
