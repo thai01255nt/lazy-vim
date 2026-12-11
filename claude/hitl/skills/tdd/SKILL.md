@@ -20,7 +20,7 @@ Arguments: `$ARGUMENTS` = the behaviour to build or fix. No spec, no tasks.md, n
 files and the code they drive, never `.hitl/`.
 
 ## 1. Guard
-- A task id in the request, or `.hitl/` exists and the work belongs to a hitl change (`hitl-index status --brief --soft`
+- A task id in the request, or `.hitl/` exists and the work belongs to a hitl change (`hitl-index change --json --soft`
   lists the active changes; Grep the files you will touch for `@task`: a symbol tagged with an unfinished task) →
   `_Stop:_ This is part of <T or change>: /hitl:flow routes it (/hitl:test, then /hitl:implement).` Stop.
 - Never edit locked tests, `@impl manual` bodies or locked `@impl test-author` bodies (test support of a hitl task:

@@ -16,7 +16,7 @@ supported way to start a case from a fixture project. This runner covers both. C
 | `ab.mjs` | runner: builds fixtures, runs variants, grades, `summary.json`, cost cap, resumable |
 | `regrade.mjs` | re-grade finished runs after editing `grade.mjs` (no new claude calls) |
 | `judge.mjs` | Suite C: blind pairwise LLM judge of plan / design / skeleton outputs, both orders |
-| `fixtures/build.sh` | builds `plan` / `design` / `tasks` / `flow` / `review` projects from `tests/fixtures`, `plan-answered` / `design-answered` (0.14: a brief file whose round 1 is answered, from `fixtures/briefs/`; the next run must record it and append round 2 or Close), and `lua` from `fixtures/lua-app` (skeleton-lua: LuaLS signature probe via `lua-language-server`, `$LUALS` overrides the path), and `churn` / `churn-noted` / `churn-recheck` from `fixtures/churn-app` (0.9 notes and reopen: FEE-T1 done with locked tests, then an open note, then a recheck waiting for reopen), and `churn-waiting` (0.12: churn + a change `feat-report` created `--before feat-fee`, so feat-fee waits), and `churn-overlap` (0.13.1: churn + two unlinked changes `feat-waive` and `feat-report` with tasks on the same `settle`, for `/hitl:overlap`) |
+| `fixtures/build.sh` | builds `plan` / `design` / `tasks` / `flow` / `review` projects from `tests/fixtures`, `plan-answered` / `design-answered` (0.14: a brief file whose round 1 is answered, from `fixtures/briefs/`; the next run must record it and append round 2 or Close), and `lua` from `fixtures/lua-app` (skeleton-lua: LuaLS signature probe via `lua-language-server`, `$LUALS` overrides the path), and `churn` / `churn-noted` / `churn-recheck` from `fixtures/churn-app` (0.9 notes and reopen: FEE-T1 done with locked tests, then an open note, then a recheck waiting for reopen), and `churn-waiting` (0.12: churn + a change `feat-report` created `--before feat-fee`, so feat-fee waits), and `churn-overlap` (0.13.1: churn + two unlinked changes `feat-waive` and `feat-report` with tasks on the same `settle`, for `/hitl:overlap`), and `churn-impl` (0.26: churn + FEE-T2 with its tests locked and two stubs, the callee `buildReceipt` and the caller `settleAndRecord`, so `/hitl:implement FEE-T2` writes a status report while the tests still error at the caller) |
 
 ## Run
 ```sh
@@ -52,6 +52,21 @@ review ≈ $0.8, flow/tickets ≈ $0.25. Judge ≈ $0.1–0.2 per call.
   `ratio` and `warn` (the bare ids) in `grade.json`. Make it a real check once the ratio is stable.
 - `plan_avoided_terms` (0.8.x, `TERM_AVOIDED` left in the business files) is report-only too: `count` and `warn`. Round 1
   may still be asking the `[T]` question, so the word can legitimately remain.
+- `plan_recorded_counts` (0.26, cases `plan-answered`, `plan-answered-rr`; the line now comes from `hitl-index chat`)
+  compares the counts in the `✅ recorded:` chat line with the
+  `tally` of `hitl-index spec validate <change> --json` (requirements, scenarios, rules, flows, terms, decisions).
+- `reply_named_refs` (0.26, case `impl-status`) fails on references the reader cannot resolve from the reply itself:
+  a number from a private list ("function 2"), a bare step range ("Steps: 1–4"), a comparison without its baseline
+  ("the same result", "no new failure", "written earlier") and "this task" without an id. It is a pattern check, so a
+  baseline phrased in another way ("because nothing changed since the run above") can still count as a hit.
+- `reader_review` (0.26, cases `plan-en`, `plan-answered`, `design-r1`, and `design-r1-rr`, `plan-answered-rr`, whose
+  `"set": ["readerReview=true"]` runs `hitl-index init --set` in the fixture before its commit) reads `readerReview` from the fixture's config
+  (missing → the code default, off). Off: no snapshot, reader or guard may run. On (`hitl-index init --set
+  readerReview=true` in the fixture): the order `hitl-index prose snapshot` → `hitl:prose-reader` → `hitl-index prose
+  guard` on the main thread, and the number of readers and the guard's `titles` (id titles the CLI added),
+  `findings`, `applied`, `skipped`, `guardOk` and `restored` go into
+  `grade.json`. It does not judge the edits: pair the draft
+  (`.hitl/.inbox/prose/<id>/<file>.before.md` in the run's `proj/`) with the final file in a blind judge for that.
 - Fixtures are small (one change, a 3-file TS app). A check passes on shape, not on deep correctness. Suite C covers
   quality.
 - Triggering varies a little run to run (the model sometimes explores with Bash first, which is denied in the trigger

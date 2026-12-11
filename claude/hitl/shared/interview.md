@@ -9,8 +9,8 @@ design for Explore before writing round 1). Own text, except § Shared language:
 <!-- Adapted from mattpocock/skills (MIT) — see NOTICE.md. Source: skills/engineering/domain-modeling/SKILL.md @ 4ae2317 (§ During the session). Changes: writes the change's glossary.md delta, not GLOSSARY.md; no ADR files (<KEY>-D<n> rows); term questions are a [T] tag with a cap; code checks go through spec-scout / Explore. -->
 
 Used by `/hitl:plan` (tags `[R]`, `[S]`, `[A]`, `[T]`), `/hitl:design` (tags `[D]`, `[A]`), the amend brief of
-either (0.17; tags `[R]`, `[D]`, `[X]`, `[K]`; format and runs in `shared/amend-spec.md` §3–§4) and the tasks brief of
-`/hitl:tasks` (0.21.1: a list of a set already written to tasks.md, no tagged questions — "Needs your eye" bullets,
+either (tags `[R]`, `[D]`, `[X]`, `[K]`; format and runs in `shared/amend-spec.md` §3–§4) and the tasks brief of
+`/hitl:tasks` (a list of a set already written to tasks.md, no tagged questions — "Needs your eye" bullets,
 Notes, `Approve?`: format and runs in `skills/tasks/SKILL.md` §6, `skills/tasks/references/slicing-and-risk.md` §9).
 
 ## Contents
@@ -59,7 +59,7 @@ Mechanics in `${CLAUDE_PLUGIN_ROOT}/skills/plan/references/elicitation.md` (plan
 ## 4. The brief file and the round format
 Rounds are written into a **brief file** in the change folder and answered there, in the user's editor. There is no
 chat round mode. Files: `.hitl/changes/<id>/plan-brief.md` (`/hitl:plan`), `design-brief.md` (`/hitl:design`),
-one `amend-<KEY>-A<n>-brief.md` per amendment (0.17) and `tasks-brief.md` (0.21, `/hitl:tasks`; a quick file's:
+one `amend-<KEY>-A<n>-brief.md` per amendment and `tasks-brief.md` (`/hitl:tasks`; a quick file's:
 `.hitl/tasks/quick-<slug>-brief.md`), from `${CLAUDE_PLUGIN_ROOT}/shared/templates/{plan,design,amend,tasks}-brief.md`. They move with the change at archive. The user
 edits them too; Claude never deletes or rewrites the user's text (`## Description`, `>` lines, Notes).
 ```
@@ -138,7 +138,7 @@ _Rec:_ Split the export into several files of at most 10 000 rows each.
   - `### Q<n> _Needs spec:_ …` — applies a spec delta and its Impact classes (§8).
   - design: the test-strategy question when the risks name security, concurrency or data (its answer decides whether
     `/hitl:tasks` must keep an automated test per AC, `TEST_PLAN_NONE_RISK`);
-  - tasks brief (0.21.1): the bullet `` - Override: <AC> `none!: …`? `` under `## Needs your eye` (writes a `!`
+  - tasks brief: the bullet `` - Override: <AC> `none!: …`? `` under `## Needs your eye` (writes a `!`
     test-plan row; parser `ownY: override`) and `## Approve? (needs its own Y)` (`ownY: approve`), the last section,
     after `## Notes`: only `hitl-index tasks approve` acts on its Y.
   The parser recognises them from the heading (`ownY` in `hitl-index brief --json`) and never counts the accept-all
@@ -168,8 +168,10 @@ _Rec:_ Split the export into several files of at most 10 000 rows each.
   open question of the round goes to a later round. Exceptions: plan round 1 (the core questions of the ❌/⚠️ categories + ≤ 5
   tailored, `skills/plan/SKILL.md` §3) and design round 1 (parked ideas + the core set + tailored, `skills/design/SKILL.md` §3).
 - Plan questions use business words only (no code names, file paths, libraries). Design questions may name code.
-- **Chat output** of a run that writes a round: at most 3 lines — what was recorded (counts, e.g. `✅ recorded: 3
-  requirements, 5 scenarios, 1 term`), `Round <n>: <k> questions in <path> (_Hot_ <m>)` and nothing else. Then END THE
+- **Chat output** of a run that writes a round: the output of `hitl-index chat plan|design <id>`, printed verbatim
+  (at most 3 lines) — what was recorded (counts, e.g. `✅ recorded: 3
+  requirements, 5 scenarios, 1 term`, copied from the `_Counts:_` line of `hitl-index spec validate <id>`, never
+  counted by hand), `Round <n>: <k> questions in <path> (_Hot_ <m>)` and nothing else. Then END THE
   TURN: the user answers in the file and runs the skill again (or says "continue", "next", "xong" in this
   conversation). Never repeat the questions in chat.
 
@@ -313,8 +315,9 @@ new round: the summary block of the skill, then one `### <question>` per decisio
 `### O<n> ⚠️ Overlap with <P> — … (1/2/3)` per overlap finding (other-changes.md §4), then the Notes block (§4), last
 `### Approve the spec? (Y/n)` (design: `### Approve the design? (Y/n)`). Plan applies the **stop rule** (elicitation.md §4): with
 `COVERAGE_GAP` / `REQ_UNCLEAR` from `spec validate` the last question is `### Close with gaps? (round · deep <ID> ·
-force)` instead, with the gap list above it; `force` is recorded as `_Forced:_`. Header `status: closing`; chat:
-`<path>: ready to approve — answer the Close section, then /hitl:plan <id>` (one line). END THE TURN.
+force)` instead, with the gap list above it; `force` is recorded as `_Forced:_`. Header `status: closing`; chat: the
+output of `hitl-index chat plan|design <id>` (one line: `<path>: ready to approve — answer the Close section, then
+/hitl:plan|design <id>`). END THE TURN.
 On the next run, in this order (each skill adds only its own steps to it):
 1. Pending Close Notes (§6). A Notes text that changes the spec or design → record it, mark `→ superseded` on the old
    Close question and write a new `## Close` after the old one (no approval on a summary the user has not seen); END

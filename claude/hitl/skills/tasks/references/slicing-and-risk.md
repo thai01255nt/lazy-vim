@@ -67,7 +67,7 @@ the human has seen the set, only the human lowers a risk (the hook refuses your 
 - Row: `` n. [ ] `Ref` | new|modify|remove | `path/file.ext` | impl: agent|manual|test-author | purpose ``. Row order = the tie-break of the implement order (`@prio` = row number); the order itself is callees first over `@calls` (`hitl-index status <T> --work-order`).
 - `Ref` is `Name` or `Class.method` (no path; the file column carries it).
 - `modify` only if the symbol exists now (`hitl-index context <ref> --json` or Grep); `new` only if it does not.
-- `remove` (0.17, `shared/task-changes.md` §4): the task deletes the symbol and every use of it; only a symbol that
+- `remove` (`shared/task-changes.md` §4): the task deletes the symbol and every use of it; only a symbol that
   exists now (evidence, never invented dead code). Not a stub, not a symbol of the task: the task is finished when the
   symbol is gone (`REMOVE_STILL_PRESENT` at done).
 - File follows PATTERNS-CONVENTIONS (layer dir, naming). A `new` symbol in a file that does not exist yet → note
@@ -93,7 +93,7 @@ The `test` cell (checked by `hitl-index tasks --check`):
 | `rewrite: <test>` | 0.17 (an amend task, `shared/task-changes.md` §2): a locked test of another task (a done task, or an archived change) asserts the old behaviour; this task takes it over and rewrites it to this AC, or deletes it when the AC says the old behaviour is gone | resolves to an indexed test; the human's `/hitl:approve <change> reopen` moves it first; at the tests lock it carries this AC's `@ac` and fails on the current code |
 | `none: <reason>` | no automated test: type-checked, pure wiring with no independent oracle, config, behaviour a library guarantees | reason; refused on a task whose risk reasons include `security`, `concurrency` or `data` (`TEST_PLAN_NONE_RISK`) |
 | `manual: <check>` | a human check (UI look, external system) | the check; `/hitl:approve <T> done` lists it; refused like `none` on a `security`, `concurrency` or `data` task (`TEST_PLAN_NONE_RISK`) |
-| `none!: <reason>` · `manual!: <check> — <reason>` | 0.20, **human only**: the human's override of `TEST_PLAN_NONE_RISK` on a `security`, `concurrency` or `data` task | the reason (`TEST_PLAN_OVERRIDE_NO_REASON` without it); a warning `TEST_PLAN_NONE_RISK_OVERRIDE`, not an error; `status` shows `⚠️ test override`, the review report lists the AC, done lists a `manual!` check |
+| `none!: <reason>` · `manual!: <check> — <reason>` | **human only**: the human's override of `TEST_PLAN_NONE_RISK` on a `security`, `concurrency` or `data` task | the reason (`TEST_PLAN_OVERRIDE_NO_REASON` without it); a warning `TEST_PLAN_NONE_RISK_OVERRIDE`, not an error; `status` shows `⚠️ test override`, the review report lists the AC, done lists a `manual!` check |
 Never write `!` on your own initiative, and never lower a risk reason to get past `TEST_PLAN_NONE_RISK`. When an
 automated test on such an AC looks unreasonable (or the human asks for none), keep an automated-test row in the file
 and propose the override in the tasks brief's "Needs your eye" as one bullet per AC, `` - Override: <AC> `none!:

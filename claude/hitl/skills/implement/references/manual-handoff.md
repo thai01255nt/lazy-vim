@@ -19,7 +19,7 @@ Steps (keep them as "// n. …" comments when done):
   2. return the first user whose email matches
 Calls (@calls): UserRepo.save(user: User): User — "Persists a user." [agent, green]
 Called by: UserService.createUser — "Registers a user; rejects duplicates." (expects: undefined when absent)
-Tests (locked): tests/userRepo.test.ts — "PWR-T12.AC1 …" [red], "PWR-T12.AC3 …" [red]
+Tests (locked): tests/userRepo.test.ts — "finds a user by email in any letter case" [red], "returns undefined for an unknown email" [red]
 Run: hitl-index test --symbol <ref>      (or reply "done" and I run it)
 _Reuse:_ <existing helpers found with Grep that fit a step, e.g. normalizeEmail (src/util/email.ts)>
 ⚠️ Watch: <only real risks from @concurrency, security features, or AC edge cases>
@@ -42,7 +42,7 @@ End the turn. No tool calls after this line.
 | reply | action |
 |---|---|
 | `done` (or "xong", "ok") | `hitl-index index <file> --json` → `hitl-index test --symbol <ref> --json`. Print ✅ green (n/n) or ❌ red with the first 1–3 failure messages and the step they likely map to. Red → GATE `Fix and reply "done" again, or "skip" to move on.` Green → `hitl-index status <T> --sync-tags`, continue the work list. |
-| `agent` | Tell the user: change `@impl manual` → `@impl agent` in the docstring yourself, then reply "done". (Agents cannot edit human-owned functions; the flip is the human's decision.) After "done", reindex and check `tags.impl == "agent"` via `hitl-index context <ref> --json`, then treat it as an agent symbol. Note: the lock still says manual → `IMPL_CHANGED` (info); mention that `/hitl:approve <T> skeleton <ref>` records the new owner. |
+| `agent` | Tell the user: change `@impl manual` → `@impl agent` in the docstring yourself, then reply "done". (Agents cannot edit human-owned functions; the flip is the human's decision.) After "done", reindex and check that the `impl:` of `<ref>` in the markdown of `hitl-index context <ref>` reads `agent`, then treat it as an agent symbol. Note: the lock still says manual → `IMPL_CHANGED` (info); mention that `/hitl:approve <T> skeleton <ref>` records the new owner. |
 | `skip` | Leave it; continue with the next symbol; list it as `manual pending` in the summary. |
 | a question | Answer from the slice/code (Read/Grep). Repeat the gate line. |
 

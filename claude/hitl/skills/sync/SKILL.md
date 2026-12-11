@@ -28,7 +28,7 @@ Arguments: `$ARGUMENTS` → `[--files <paths...>] [<task-id>]`, or `context <tas
 3. `hitl-index trace --json` (all; `trace <T> --json` when a task was given). Keep its `block` items and
    `DEC_SUPERSEDED_REF` warns; ignore the other gaps here.
 4. `hitl-index map-md` (regenerates CODEBASE-MAP AUTO block + index.md).
-Not initialized (exit 3) → _Stop:_ `Run /hitl:setup first.`
+Not initialized (exit 3) → per conventions, stop.
 
 ## Step 2 — Drift report (grouped by task)
 
@@ -41,7 +41,7 @@ _Block:_ DELETED_REFERENCED UserRepo.findByEmail — src/repo/userRepo.ts — st
    spec: PWR-D1 (Duplicate check before saving) · ACC-R1.S1, ACC-R1.S2 (change feat-user-register)
 ⚠️ INTENT_CHANGED …   approved: "<intent>"  →  current: "<intent>"
 ⚠️ RENAMED UserService.createUser → UserService.registerUser (sig changed) — update the tasks md Symbols row + @covers
-⚠️ TEST_CHANGED tests/userService.test.ts "PWR-T12.AC2 …"
+⚠️ TEST_CHANGED tests/userService.test.ts "rejects a duplicate email in any letter case"
 ⚠️ ORPHAN UserService.helper — no @task
 _Info:_ STATUS_TAG_STALE UserService.createUser — source says green, computed red
 _Block:_ DEC_UNKNOWN PWR-D9 — UserService.createUser @dec PWR-D9 not in changes/feat-user-register/design.md   (trace)
@@ -50,7 +50,7 @@ _Block:_ SCN_UNKNOWN ACC-R1.S4 — PWR-T12.AC3 refs a scenario not in the change
 ## refactor-lua-const-mirror (archived)
 ⚠️ ARCHIVED_BODY_CHANGED beginGranting — done in RLCM-T1; test runs stale (run hitl-index test)
 ⚠️ INTENT_CHANGED beginGranting — approved: "<intent>"  →  current: "<intent>"
-⚠️ TEST_CHANGED tests/test_wallet.py "RLCM-T1.AC1 …"
+⚠️ TEST_CHANGED tests/test_wallet.py "grant starts only from a pending wallet"
 ## (no task)
 ⚠️ ORPHAN src/util/email.ts#normalize
 ```
@@ -90,7 +90,7 @@ edit is a small follow-up the archived contract still describes and its tests pa
 | accept (RENAMED) | Update the tasks md `### Symbols` row and any `@covers`/`@calls` naming the old ref first, then print `/hitl:approve <T> skeleton <new>` for the user to type: approve moves the lock entry to the new id. |
 | accept (DELETED_LOCKED / TEST_DELETED) | Same commands: `/hitl:approve <T> skeleton [<symbols…>]` / `/hitl:approve <T> tests`. Approve prunes the task's locked items that no longer exist in the index (refused while a deleted symbol is still referenced — see DELETED_REFERENCED). |
 | revert | For each symbol: show a compact diff `current → approved` of the signature/docstring (from the lock's `signature`/`intent`), then Edit only those lines back (no second gate). Keep the body and the `@task/@impl/@status/@prio` tags. Then `hitl-index index <file> --json` and confirm the item disappeared from `hitl-index drift --files <file> --json`. If the body no longer fits the old signature, say so (it will show as red tests). |
-| accept + amend spec | Follow `${CLAUDE_PLUGIN_ROOT}/shared/amend-spec.md` §1–§2 with the item's `spec` block. Route `chat · gate` (wording only): show the `_Delta:_` preview and the `_Impact:_` block, GATE `Apply? (Y/n/edit)`, END THE TURN; on Y apply it, then print `/hitl:approve <T> skeleton <symbols…>` for the user to type. Route `brief`: write the amend brief (amend-spec.md §4.1) and print `_Next:_ answer <file>, then /hitl:plan <id> amend`. |
+| accept + amend spec | Follow `${CLAUDE_PLUGIN_ROOT}/shared/amend-spec.md` §1–§2 with the item's `spec` block. Route `chat · gate` (wording only): show the `_Delta:_` preview and the `_Impact:_` block, GATE `Apply? (Y/n/edit)`, END THE TURN; on Y apply it, then print `/hitl:approve <T> skeleton <symbols…>` for the user to type. Route `brief`: write the amend brief (amend-spec.md §4.1) and print `_Next:_ answer <file>, then /hitl:plan <id> amend`. Routes `chat · tasks-update` and `chat · mini-change`: amend-spec.md §2 "Callers in the middle of a task". |
 | defer | Leave it; it stays in drift and in `/hitl:flow`. |
 | orphan → task id | Add `@task <T> @impl <agent|manual> @status skeleton` to the symbol's docstring (create a minimal docstring if none; ask nothing — default `@impl manual` because the human wrote it; untagged code in a test file is never an orphan). Reindex. Tell the user it joins the task at the next `/hitl:approve <T> skeleton <symbol>`. |
 | orphan → ignore | Nothing (orphans are warnings only). |
@@ -101,4 +101,4 @@ edit is a small follow-up the archived contract still describes and its tests pa
 | DELETED_REFERENCED | Not auto-fixable. Show the referencing symbols; the user restores the symbol or updates the callers/@calls/@covers. |
 
 Finally: `hitl-index status --sync-tags`, re-run `hitl-index drift --json [--task <T>]` and print the remaining counts
-(`_Block_ b · ⚠️ w · _Info_ i`) plus `_Next:_` (the approve command the user must type, or `hitl-index status --json` `.next`).
+(`_Block_ b · ⚠️ w · _Info_ i`) plus `_Next:_` (the approve command the user must type, or `hitl-index status --json` `.next.command`).

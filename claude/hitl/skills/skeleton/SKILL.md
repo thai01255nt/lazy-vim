@@ -24,17 +24,18 @@ Never write business logic here. Bodies are TODO(impl) steps + the sentinel (or 
 - `hitl-index tasks --json`. No task id given → use the first frontier task from `hitl-index status --json` and say `_Assumed:_ <T>`.
 - Unknown id → ❌ list valid ids, stop.
 - `hitl-index status <T> --json` `tasks[T].tasksHold` set, or `hitl-index context <T>` exits 1 with `TASKS_NOT_APPROVED`
-  (0.21: the task set is draft, or T is new or edited in an open tasks brief update) → `_Stop:_ <T> is in a task set the
+  (the task set is draft, or T is new or edited in an open tasks brief update) → `_Stop:_ <T> is in a task set the
   human has not approved yet.` `_Next:_ <tasksHold.apply>`. Stop: never write stubs for it.
-- `--quick` on a high-risk task without `--override` → `_Stop:_ Fast lane is for low-risk tasks only (<T> is high: <reasons>).` Drop `--quick` and continue normally.
+- `--quick` on a high-risk task without `--override` → `⚠️ Fast lane is for low-risk tasks only (<T> is high: <reasons>).` Drop `--quick` and continue normally (with the gate).
 - Blocked by unfinished tasks → GATE `⚠️ <T> is blocked by PWR-T11 (status wip), PWR-T9 (todo). Continue anyway? (y/N)` END THE TURN.
+  Not when `/hitl:implement`'s fast lane invoked this skill (`--quick`): implement step 1 already asked it.
 - Already locked (`hitl-index status <T> --json` shows approved or later) → `⚠️ <T> skeleton is locked. Signature/intent changes will need /hitl:approve <T> again.` and continue.
 - `reopened` with `reopen.stage: skeleton` (the human reopened it after a contract change) → **reopen mode**: change only
   the `reopen.symbols` (signature, intent, TODO steps) to the amended spec/design; keep everything else, keep the tests
   (they are reopened; `/hitl:test <T>` rewrites them after the approval). Gate: `/hitl:approve <T> skeleton <symbols>`.
   An in-progress task an amendment changed (`amend: <KEY>-A<n>` in its meta, `shared/task-changes.md` §1) also gets its
   `TODO(impl)` steps refreshed to the new ACs, so the implementer gets steps, not only red tests.
-- An amend task (0.17): `remove` rows get no stub (the implement step deletes them); a `rewrite:` test-plan row gets no
+- An amend task: `remove` rows get no stub (the implement step deletes them); a `rewrite:` test-plan row gets no
   stub either (the taken-over test is the stub; `/hitl:test` rewrites it). Kind `prep` changes structure only: its
   intents stay as they are.
 
@@ -139,8 +140,8 @@ line `_Branch:_ git switch -c <tasks[T].linear.branch>` above `Then:` (run no gi
 END THE TURN. Never self-approve. On change requests: apply them, redo step 5, show the gate again.
 
 **Fast-lane exception** (`--quick`, or invoked from `/hitl:implement` for a low-risk task): skip the gate, print
-`_Fast_ skeleton auto-approved (low risk)`, run `hitl-index approve <T> --stage skeleton --by auto --json`, and return
+`_Fast_ skeleton auto-approved (low risk): n symbols, m test stubs`, run `hitl-index approve <T> --stage skeleton --by auto --json`, and return
 control to the caller. If the CLI refuses (exit 1), print its reasons with _Stop:_ and stop at the gate above instead.
-With `--override`: print `⚠️ _Fast_ skeleton approved by human override (high risk)` and run
+With `--override`: print `⚠️ _Fast_ skeleton approved by human override (high risk): n symbols, m test stubs` and run
 `hitl-index approve <T> --stage skeleton --by human-override --json` (alone, no chaining). Hook denies ("override is
 human-only") → _Stop:_ `Override token missing. Type /hitl:implement <T> --lane fast again.` and stop at the gate above.

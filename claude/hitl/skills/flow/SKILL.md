@@ -32,7 +32,7 @@ Arguments: `$ARGUMENTS`
    - `hitl-index status [T] --json`. First, when `.changes[]` is non-empty, one line per active change:
      `_Change:_ feat-password-reset — phase: implement · tasks 1/2 done` (phases: spec → design → tasks → implement →
      archive-ready; `archive-ready` → `_Next:_ /hitl:archive <id>`). A change with `.changes[].brief` whose `kind` matches
-     its phase (spec → plan, design → design) and `pending > 0` → one more line (0.14, the brief file of
+     its phase (spec → plan, design → design) and `pending > 0` → one more line (the brief file of
      `/hitl:plan` / `/hitl:design`): `_Brief:_ <id> — <kind> brief round <round>: <unanswered> unanswered → answer <file>,
      then /hitl:<plan|design> <id>` (no unanswered left → `→ /hitl:<plan|design> <id>` to process the answers).
      Then print the frontier tasks table, sorted by prio then id (max 10 rows; say `+N more`):
@@ -50,21 +50,23 @@ Arguments: `$ARGUMENTS`
    - `tasks[T].override` true → append ` ⚠️ override` to its risk cell (the user forced the fast lane; review goes to the human).
    - `tasks[T].testOverride` → ` ⚠️ test override` in its risk cell, plus ` (no brief record)` when a
      `tasks[T].testOverrideSource` value is null (TEST_OVERRIDE_UNRECORDED).
-   - Notes (0.9): `.changes[].notes` with `open` or `reopenPending` > 0 → one line per change
+   - Notes: `.changes[].notes` with `open` or `reopenPending` > 0 → one line per change
      `_Note_ feat-x — 2 open notes, 1 reopen pending`. Then every task with `tasks[T].notes` non-empty, even when not in the
      table: `_Note_ PWR-T14 blocked by N-3 (<title>) → <apply>` (routing skips it while another task can go on).
-   - Waits (0.12): each `.changes[].wait` → its `for[]` as `_Waits:_ <id> waits for <change> (<notes>)` (` — gone: the human
+   - Waits: each `.changes[].wait` → its `for[]` as `_Waits:_ <id> waits for <change> (<notes>)` (` — gone: the human
      dismisses its notes` when `state` is `gone`) and its `amend[]` as `_Take in:_ <id> must take in <N-k> from <source> → <apply>`.
      Tasks with `tasks[T].wait` get ` _Waits:_ <change>` in the status cell: no approval or implement until the wait ends.
-   - Tasks briefs (0.21): `.changes[].brief.kind` `tasks` (phase tasks, or an update round in any phase) →
-     `_Brief:_ <id> — tasks brief round <n>: <unanswered> unanswered → <next>`; each `.quick[]` with an open brief or a
-     draft set → `_Brief:_ quick <key> — tasks brief round <n> (<tasks>) → answer <file>, then /hitl:tasks <key>`. Every
+   - Tasks briefs: `.changes[].brief.kind` `tasks` (phase tasks, or an update round in any phase) →
+     `_Brief:_ <id> — tasks brief round <n>: <unanswered> unanswered → <next>`; each `.quick[]` with an open brief →
+     `_Brief:_ quick <key> — tasks brief round <n> (<tasks>): <unanswered> unanswered → answer <file>, then
+     /hitl:tasks <key>`; a draft set with no brief yet → `_Brief:_ quick <key> — <file> is draft, no tasks brief yet →
+     /hitl:tasks <key>` (the same lines as `hitl-index status`). Every
      task with `tasks[T].tasksHold` → ` _Held:_ draft task set` / ` _Held:_ tasks brief` in the status cell and its
      `next` cell = `tasksHold.apply` (TASKS_NOT_APPROVED: nothing is built before the approve Y).
-   - Amendments (0.17): `.changes[].brief.kind` `amend` → `_Brief:_ <id> — amend brief <amend> round <n> (<status>) → <next>`.
+   - Amendments: `.changes[].brief.kind` `amend` → `_Brief:_ <id> — amend brief <amend> round <n> (<status>) → <next>`.
      Every task with `tasks[T].amendHold` → ` _Held:_ <amendHold.amend>` in the status cell and its `next` cell =
      `amendHold.apply` (no implement until the amendment is approved; untouched tasks go on). `tasks[T].amend` → append
-     ` (<amend> <kind>)` to the title cell; status `dropped` → listed only with a task id or `all`.
+     ` (<amend> <kind>)` to the title cell; status `dropped` → listed only with its task id.
    - `tasks[T].status` `reopened` → status cell `_Reopen_ (<reopen.stage>)` and one line
      `_Reopen_ PWR-T12 reopened by <reopen.note> — <tests to rewrite for reopen.acs | skeleton of reopen.symbols> → <next>`.
    - Several unfinished tasks in one change → mention once `_Tip:_ build then review: /hitl:implement --feature <change-id>`.
@@ -74,10 +76,8 @@ Arguments: `$ARGUMENTS`
    - `.tickets.queued > 0` → `⚠️ <n> <.tickets.label> update(s) queued → /hitl:tickets push`.
    - Any drift on locked symbols → `⚠️ Drift on approved skeleton → /hitl:sync` (this overrides next).
    - Else `.trace.block > 0` → `_Next:_ hitl-index trace --json and fix the references` (this overrides next).
-   - End with `_Next:_ <.next from status --json>` and one line why.
-   - No tasks at all → the first active change's `next` from `.changes[]` / `hitl-index change --json`
-     (`answer <brief file>, then /hitl:plan <id>`, `/hitl:design <id>`, `/hitl:tasks <id>`, `/hitl:archive <id>`),
-     else `_Next:_ /hitl:go <description>`.
+   - End with `_Next:_ <.next.command from status --json>` and one line why (`.next.reason`). With no tasks at all,
+     `.next` is the first active change's next step, else `/hitl:go <describe the work>`.
    - `.hitl/planning/*.md` exists (v0.5) → one line `_Tip:_ v0.5 planning files — /hitl:plan offers the migration`.
 
 Status comes from tooling only (`hitl-index status`); never infer it from `@status` tags or checkboxes.

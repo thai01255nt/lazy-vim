@@ -71,7 +71,7 @@ when the user asks (`?`). END THE TURN.
   --source <other> --kind spec|design --refs … --text "…" --from "/hitl:overlap <A>"`; you may reword `--text` into the
   affected change's words, keep it plain business language) and print the CLI's `_Note N-k_` / `_Waits:_` lines. With `<n> 2 <change>`
   that change is the source: build the same commands with the other changes as `--change` and their own `refs`. The
-  0.12 rules apply as they are: the affected change waits (no task approval, implement or archive) until the source is
+  usual waiting rules apply: the affected change waits (no task approval, implement or archive) until the source is
   archived, then takes the notes in with `/hitl:plan <id> amend N-k`; a CLI refusal (`--source` archived, unknown ref) →
   print it and go on with the next finding.
 - **3. not an overlap** → write nothing.

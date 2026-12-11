@@ -2,7 +2,7 @@
 
 Read with `conventions.md` (core).
 
-## Quality checklist (kept from v2)
+## Quality checklist
 - Structure: single responsibility, clear separation, consistent naming.
 - Security: validate input, no secrets in code, parameterized queries, safe paths/shell.
 - Async/resources: await everything, cleanup on every path (finally / context managers).

@@ -44,7 +44,8 @@ the right thing.
 
 Run `hitl-index test --task <T> --json`. Each new test must be:
 - `fail` with the expected assertion message, or
-- `error` whose message contains `TODO(impl)` (the stub's sentinel was reached through the real call path).
+- `error` whose message contains `TODO(impl)` of a code symbol (the stub's sentinel was reached through the real call
+  path). A sentinel naming a test-support symbol (`@impl test-author`) is a broken test (`skills/test/SKILL.md` Mode `fill` step 3).
 The lock reports which: `assertion-failed` shows the assertion works; `reached-stub` shows only that the test reaches
 the code (any assertion would be red against a stub). The assertion's value shows at green and under mutation.
 

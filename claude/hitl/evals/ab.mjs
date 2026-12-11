@@ -65,7 +65,8 @@ function runClaude(job) {
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
   // fixture built with the plugin's own CLI (identical for both variants)
-  execFileSync("bash", [path.join(HERE, "fixtures/build.sh"), c.fixture || "plan", proj], { stdio: "ignore" });
+  // a case's "set" (["readerReview=true"]) sets config keys in the fixture before its commit
+  execFileSync("bash", [path.join(HERE, "fixtures/build.sh"), c.fixture || "plan", proj], { stdio: "ignore", env: { ...process.env, HITL_FIXTURE_SET: (c.set ?? []).join(" ") } });
   const cli = ["-p", c.prompt, "--plugin-dir", v.dir, "--settings", SETTINGS, "--output-format", "stream-json", "--verbose",
     "--max-turns", String(c.maxTurns ?? (suite === "trigger" ? 2 : 40))];
   if (suite === "trigger") cli.push("--allowedTools", "Skill");

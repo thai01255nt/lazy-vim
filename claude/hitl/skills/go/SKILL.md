@@ -16,7 +16,7 @@ Status summary (injected):
 Arguments: `$ARGUMENTS` = `<description> [--plan|--quick|--tdd] [--before <change-id>[,…]]` (the flags anywhere;
 `--before` is repeatable: `--before A --before C` = `--before A,C`).
 
-**`--before <ids>`** (0.12) = this work is a prerequisite change that those changes wait for
+**`--before <ids>`** = this work is a prerequisite change that those changes wait for
 (`${CLAUDE_PLUGIN_ROOT}/shared/other-changes.md`). It always takes the plan route: no router, print
 `_Route:_ /hitl:plan — prerequisite of <ids>` and invoke the Skill `hitl:plan` with `<description> --before <ids joined by ,>`.
 With `--quick` or `--tdd` → GATE `--before needs its own change: 1. _Rec:_ plan it (--plan) · 2. drop --before`
@@ -39,7 +39,7 @@ One route flag (`--plan`, `--quick`, `--tdd`; `--before` implies `--plan` and, t
 | `--quick` | `hitl:tasks` | `quick <description>` |
 | `--tdd` | `hitl:tdd` | `<description>` |
 
-Two or more flags → GATE `Pick one: 1. --plan · 2. --quick · 3. --tdd` (`_Rec:_` on the heaviest given) END THE TURN.
+Two or more flags (not `--before` with `--quick`/`--tdd`: that has its own gate above) → GATE `Pick one: 1. --plan · 2. --quick · 3. --tdd` (`_Rec:_` on the heaviest given) END THE TURN.
 
 ## 3. Auto mode (no flag)
 1. Spawn one `hitl:work-router` (Agent tool, `subagent_type: hitl:work-router`) and wait. Prompt:
@@ -59,7 +59,8 @@ Two or more flags → GATE `Pick one: 1. --plan · 2. --quick · 3. --tdd` (`_Re
    - `note` → the note gate of conventions "Edits to approved behaviour stated in chat": one line on what you understood, then `.gate`.
      END THE TURN. Y → `hitl-index note add --change <.change.id> --kind <.noteKind> --refs <ids of .refs>
      --text "<.summary>" --from "user, during /hitl:go"`, print its `_Note N-k_` line and `_Next:_` its apply command.
-     n → `_Next:_ /hitl:go <description> --plan` (a separate change).
+     n → `_Next:_ /hitl:go <description> --plan` (a separate change; here no running skill is left to continue, so the
+     conventions' "n → continue without a note" does not apply).
    - `ask` → GATE: one sentence on why the route is unclear, then `.questions` as `**Q1** …` (≤ 3, goal and scope
      only, each keeps its `_Rec:_`), then `Reply: e.g. "y" (all recommendations) or "Q2: …"`. END THE TURN.
 4. After the answers (one round only):

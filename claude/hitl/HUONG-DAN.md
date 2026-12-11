@@ -86,6 +86,8 @@ Project đã dùng hitl ≤ 0.12 (mã kiểu `T-12`, `D-1`, `ACC-R3`) → chạy
   khẳng định trong chat (không phải câu hỏi) vẫn vào Notes của vòng đang mở.
 - Câu trong brief (0.24): viết đầy đủ, ý chính trước, nhiều mục thì thành danh sách hay bảng; nội dung và độ dài
   không đổi, không bỏ sót sự kiện hay điều chưa biết.
+- Dòng `✅ recorded: …` trong chat sau mỗi vòng (0.26) là số CLI đếm từ spec đã ghi (`hitl-index spec validate <id>`),
+  không phải Claude tự đếm.
 - Plan tự dùng grilling, không cần gọi riêng `/hitl:grilling`.
 - Dòng `_Id:_` của vòng 1 là **id và key** của change (key 2–5 chữ in hoa, vd. `PWR` cho feat-password-reset). Muốn
   đổi thì viết id/key mới vào Notes (hay câu trả lời bất kỳ), tới khi change có task đầu tiên. Brief cũ còn câu `Q0`
@@ -143,6 +145,17 @@ Project đã dùng hitl ≤ 0.12 (mã kiểu `T-12`, `D-1`, `ACC-R3`) → chạy
   (`"user record" → use Account`); chỉ cảnh báo, không chặn. Sau khi test xanh, review liệt kê **gợi ý cấu trúc**
   (lặp code, tên lệch glossary, lồng sâu…); `/hitl:review PWR-T2 fix F-3` refactor mà test vẫn xanh, không sửa test.
 - Mã như `PWR-R4`, `F-1` luôn đi kèm tiêu đề ngắn để bạn khỏi phải tra.
+- 0.26 **reader review**: sau mỗi vòng plan/design, một subagent chỉ đọc file vừa viết (không thấy chat, code hay
+  docs khác) và chỉ ra chỗ nào bạn sẽ không biết nó nói về cái gì: "function 2", "the migration", "the same result",
+  một cái tên không nói nó là gì ("the permission dependency", "AEP-122" không kèm chủ đề). Tiêu đề của id
+  (`RAAC-BR2 (Error kinds)`) do `hitl-index` tự thêm, không cần model. Brief dài được đọc theo phần, mỗi phần một
+  reader. Claude chỉ sửa đúng những cụm đó (thêm tên, mốc so sánh, một cụm giải thích ngắn lấy từ code hay docs đã
+  đọc, không đoán); một guard trong
+  `hitl-index` trả file về nguyên bản nếu lần sửa làm mất id, số, đoạn code, từ phủ định hay đổi cấu trúc. Dòng `>`
+  của bạn không bao giờ bị đụng. Mặc định **bật**; tắt:
+  `"readerReview": false` trong `.hitl/hitl.config.json` (khi tắt, plan và design chạy y như 0.25).
+- 0.26: các dòng chat cuối mỗi lần chạy plan/design (`Brief ready: …`, `✅ recorded: …` + `Round <n>: …`, `… ready to
+  approve …`) do `hitl-index chat plan|design <id>` in ra, nên số đếm luôn khớp với spec đã ghi.
 - Không hiểu câu trả lời? Ở bất kỳ cổng nào gõ `?`, `wait`, `hả`, `giải thích` hoặc `không hiểu`: Claude giải thích lại
   (thêm ngữ cảnh, câu ngắn) rồi hỏi lại đúng câu đó. Câu này không tính là trả lời.
 
@@ -165,6 +178,8 @@ Project đã dùng hitl ≤ 0.12 (mã kiểu `T-12`, `D-1`, `ACC-R3`) → chạy
 /hitl:approve PWR-T2 done       # bạn chốt
 ```
 Chỉ **bạn** gõ được `/hitl:approve`.
+Sau mỗi hàm của task rủi ro cao, Claude dừng ở gate `<symbol> green. Continue?`, hay `<symbol> written, not tested
+yet.` khi test chỉ chạy tới hàm đó qua một hàm gọi còn là stub (0.26).
 
 ### Test: bao nhiêu và vì sao (0.16)
 - Luồng change là **test chấp nhận viết trước** (cả loạt test của task viết từ mô tả hàm, khoá, rồi mới code), không
@@ -311,5 +326,6 @@ hoặc cho riêng một task đi tiếp: `/hitl:approve PWR-T12 tests --ack N-1`
 | "Grill" một ý tưởng bất kỳ | `/hitl:grilling` |
 | Sửa nhỏ / làm nhanh theo TDD, không mở change | `/hitl:tdd <việc cần làm>` (chốt seam + danh sách test, rồi red→green→refactor từng test) |
 | Không chắc nên dùng lệnh nào cho việc mới | `/hitl:go <mô tả>` (Claude chọn và chạy; `--plan`/`--quick`/`--tdd` để tự chọn) |
+| Tắt bước reader review sau mỗi vòng plan/design (0.26, mặc định bật) | `hitl-index init --set readerReview=false` (hay ghi `"readerReview": false` vào `.hitl/hitl.config.json`) |
 
 Commit: `/hitl:setup` đã tạo sẵn `.hitl/.gitignore`, cứ `git add .hitl`.

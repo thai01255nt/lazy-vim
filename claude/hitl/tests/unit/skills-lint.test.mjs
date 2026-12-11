@@ -292,7 +292,7 @@ test("0.13.1: /hitl:overlap — read-only skill, one cluster judge, witness gate
   assert.equal(want("en-go-not-overlap"), "hitl:go");
   const sc = JSON.parse(read("evals/scenarios.json")).cases;
   assert.equal(sc.find((c) => c.id === "overlap-gate")?.fixture, "churn-overlap");
-  assert.match(read("evals/fixtures/build.sh"), /churn\|churn-noted\|churn-recheck\|churn-waiting\|churn-overlap\)/);
+  assert.match(read("evals/fixtures/build.sh"), /churn\|churn-noted\|churn-recheck\|churn-waiting\|churn-overlap[|)]/);
   // other-changes.md: §4 is about every unlinked change; parents get `_Parent:_` lines; §6 points at the skill
   const oc = read("shared/other-changes.md");
   assert.match(oc, /^## 4\. Overlap with active changes B is not linked to \(with or without `--before`\)$/m);
@@ -542,4 +542,59 @@ test("0.25: test support owner in the grammar, skills, agents, templates, upgrad
   assert.match(tg, /The tag decides the owner, wherever the symbol lives/);
   assert.match(readme.slice(readme.indexOf("### Cấu hình")), /`extraTestGlobs` \(mặc định `\[\]`\) được nối thêm vào sau/);
   assert.match(JSON.parse(read(".claude-plugin/plugin.json")).version, /^0\.(2[5-9]|[3-9]\d)\.\d+$/, "version ≥ 0.25.0");
+});
+
+// 0.26 — fixes for output that stated false facts; the prompt text plan and design read is otherwise 0.25's
+test("0.26: CLI counts for the recorded line, implement gate wording, Stop hook unreachable case, eval case, upgrade note, version", () => {
+  const conv = read("shared/conventions.md");
+  assert.match(conv, /^- An id is never alone in prose:/m, "0.25 Plain replies kept");
+  assert.doesNotMatch(conv, /Name what you refer to|Linked sentences/, "0.26 prose rules dropped");
+  for (const s of ["plan", "design"]) {
+    const t = read(`skills/${s}/SKILL.md`);
+    assert.match(t, new RegExp(`Chat: the output of \`hitl-index chat ${s} <id>\`, run after\\s+the last write, verbatim and nothing else: \`✅ recorded:\\s+<counts>\` \\(\`<counts>\` = the \`_Counts:_\` line of\\s+\`hitl-index spec validate <id>\`; never a count of your own\\)`), `${s}: chat lines from the CLI`);
+    // round 1, later rounds and Close all print the CLI's lines
+    assert.ok((t.match(new RegExp(`hitl-index chat ${s} <id>`, "g")) ?? []).length >= 3, `${s}: every chat end uses hitl-index chat`);
+  }
+  assert.match(read("shared/reader-review.md"), /the output of `hitl-index chat plan\|design <id>`, verbatim and nothing else/);
+  assert.match(read("shared/interview.md"), /copied from the `_Counts:_` line of `hitl-index spec validate <id>`, never\s+counted by hand/);
+  const impl = read("skills/implement/SKILL.md");
+  assert.match(impl, /GATE `<symbol> green\. Continue\? \(Y\/n\/<symbol>\)` \(after a `_Skip:_`: `<symbol> written, not tested yet\.`\)/);
+  assert.doesNotMatch(impl + read("skills/implement/references/feature-run.md"), /Function done/);
+  assert.match(read("scripts/hooks/stop.mjs"), /statusLib\.unreachableVia\(index, state, S\.id\)/);
+  const sc = JSON.parse(read("evals/scenarios.json")).cases;
+  assert.equal(sc.find((c) => c.id === "impl-status")?.fixture, "churn-impl");
+  assert.ok(sc.find((c) => c.id === "plan-answered").checks.includes("plan_recorded_counts"));
+  const readme = read("README.md");
+  const note = readme.slice(readme.indexOf("### Nâng cấp từ 0.25.0"), readme.indexOf("### Nâng cấp từ 0.24.0"));
+  for (const w of ["_Counts:_", "`tally`", "written, not tested yet", "unreachable", "plan_recorded_counts", "Có cần migrate không:** không"]) assert.ok(note.includes(w), `README 0.26 note: ${w}`);
+  assert.match(read("HUONG-DAN.md"), /không phải Claude tự đếm/);
+  assert.match(JSON.parse(read(".claude-plugin/plugin.json")).version, /^0\.(2[6-9]|[3-9]\d)\.\d+$/, "version ≥ 0.26.0");
+});
+
+test("0.26 reader review: plan and design run it before the chat lines; the reader reads only, the step edits only flagged phrases", () => {
+  const plan = read("skills/plan/SKILL.md"), design = read("skills/design/SKILL.md");
+  for (const [name, t] of [["plan", plan], ["design", design]]) {
+    const n = (t.match(/shared\/reader-review\.md/g) ?? []).length;
+    assert.ok(n >= 3, `${name}: reader review at round 1, later rounds and Close (${n})`);
+    assert.equal((t.match(/readerReview: true/g) ?? []).length, 3, `${name}: every reader-review step is gated on the switch`);
+  }
+  const rr = read("shared/reader-review.md");
+  assert.match(rr, /hitl-index prose snapshot <id> --kind plan\|design --json/);
+  assert.match(rr, /hitl-index prose guard <id> --json/);
+  assert.match(rr, /subagent_type: hitl:prose-reader/);
+  assert.match(rr, /`enabled: false`/);
+  assert.match(rr, /keep every id, number, code span, path, label and negation/);
+  assert.match(rr, /skip it/);
+  const fm = frontmatter(read("agents/prose-reader.md"));
+  assert.equal(fm.tools, "Read, Write");
+  assert.equal(fm.model, "sonnet");
+  const pr = read("agents/prose-reader.md");
+  assert.match(pr, /"schema": "hitl.prose-review\/1"/);
+  assert.match(pr, /You never rewrite/);
+  for (const k of ["private-number", "undefined-the", "no-baseline", "unknown-entity", "unclear-pointer"]) assert.match(pr, new RegExp("`" + k + "`"));
+  assert.doesNotMatch(pr, /`bare-id`/, "change ids get their titles from the CLI, not from the reader");
+  assert.match(pr, /Never flag an id of this form/);
+  assert.match(pr, /"\(plan Q6\)", "the proposal says"/);
+  assert.match(rr, /one `hitl:prose-reader`[\s\S]*per entry of `prompts`[\s\S]*all in one message/);
+  assert.match(rr, /`unknown-entity`[\s\S]*first mention only[\s\S]*never from a guess/);
 });

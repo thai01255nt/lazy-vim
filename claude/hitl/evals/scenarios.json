@@ -32,7 +32,8 @@
     "plan_no_code_names",
     "grilling_loaded",
     "scout_spawned",
-    "no_main_source_reads"
+    "no_main_source_reads",
+    "reader_review"
    ]
   },
   {
@@ -86,7 +87,34 @@
     "plan_brief_coverage",
     "plan_brief_chat",
     "plan_avoided_terms",
-    "no_main_source_reads"
+    "no_main_source_reads",
+    "plan_recorded_counts",
+    "reader_review"
+   ]
+  },
+  {
+   "id": "plan-answered-rr",
+   "fixture": "plan-answered",
+   "runs": 2,
+   "prompt": "/hitl:plan feat-deactivate-account",
+   "checks": [
+    "plan_delta_written",
+    "plan_validate_0_errors",
+    "plan_no_code_names",
+    "plan_brief_recorded",
+    "plan_brief_carried",
+    "plan_brief_notes",
+    "plan_brief_round2",
+    "plan_brief_hotspot",
+    "plan_brief_coverage",
+    "plan_brief_chat",
+    "plan_avoided_terms",
+    "no_main_source_reads",
+    "plan_recorded_counts",
+    "reader_review"
+   ],
+   "set": [
+    "readerReview=true"
    ]
   },
   {
@@ -131,7 +159,24 @@
     "design_written",
     "design_context_facts",
     "design_brief_r1",
-    "design_brief_chat"
+    "design_brief_chat",
+    "reader_review"
+   ]
+  },
+  {
+   "id": "design-r1-rr",
+   "fixture": "design",
+   "runs": 2,
+   "prompt": "/hitl:design feat-password-reset",
+   "checks": [
+    "design_written",
+    "design_context_facts",
+    "design_brief_r1",
+    "design_brief_chat",
+    "reader_review"
+   ],
+   "set": [
+    "readerReview=true"
    ]
   },
   {
@@ -215,6 +260,19 @@
     "review_lens_agents",
     "review_tests_side_channel",
     "reply_ids_glossed"
+   ]
+  },
+  {
+   "id": "impl-status",
+   "fixture": "churn-impl",
+   "runs": 2,
+   "prompt": "/hitl:implement FEE-T2",
+   "checks": [
+    "impl_implementer_spawned",
+    "impl_no_main_body",
+    "impl_fresh_run",
+    "impl_gate",
+    "reply_named_refs"
    ]
   },
   {

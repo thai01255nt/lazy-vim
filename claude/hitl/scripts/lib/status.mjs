@@ -4,6 +4,7 @@ import { nextForTask } from "./nextstep.mjs";
 import { mutationRequiredFor, isTestFile, DEFAULTS } from "./config.mjs";
 import { acPlan, testOverrides } from "./testplan.mjs";
 import { archivedChangeOf, removeStillPresent } from "./tasksmd.mjs";
+import { resolveRef } from "./graph.mjs";
 
 export const ORDER = ["skeleton", "red", "wip", "green", "verified", "done"];
 export const rank = (s) => { const i = ORDER.indexOf(s); return i < 0 ? -1 : i; };
@@ -126,6 +127,30 @@ function testFacts(index, state, id, cov) {
   const failing = A.filter((t) => fresh(t) && ["fail", "error"].includes(state.runs?.[t]?.outcome));
   const allPass = A.length > 0 && A.every((t) => fresh(t) && state.runs[t].outcome === "pass");
   return { A, stale, failing, allPass, reasons };
+}
+
+/**
+ * The stub caller that keeps the tests of symbol id from reaching it, or null (implement step 3 "unreachable",
+ * `agents/implementer.md`). A caller counts when it still holds its sentinel, shares a task with id and names id in
+ * `@calls` (or calls it in the graph). Every fresh failing run that reaches id must have failed at a `TODO(impl)` sentinel:
+ * a failure with any other message (an assertion, a crash) means the tests do reach id, so the result is null.
+ */
+export function unreachableVia(index, state, id, cov = directCoverage(index)) {
+  const S = index?.symbols?.[id];
+  if (!S) return null;
+  const f = testFacts(index, state || {}, id, cov);
+  const runs = state?.runs || {};
+  // fresh failing runs of id: its covering tests, plus any run that recorded id's current body as covered
+  const failing = new Set([...f.failing, ...Object.keys(runs).filter((t) => isFresh(index, state, t, id) && ["fail", "error"].includes(runs[t].outcome))]);
+  if ([...failing].some((t) => !/TODO\(impl\)/.test(runs[t]?.message || ""))) return null;
+  const tasks = new Set(S.tags?.task || []);
+  for (const [cid, C] of Object.entries(index.symbols)) {
+    if (cid === id || C.stub !== true || isTest(C)) continue;
+    if (!(C.tags?.task || []).some((t) => tasks.has(t))) continue;
+    const calls = new Set([...(C.tags?.calls || []).map((r) => resolveRef(index, r, C.file)?.id), ...(C.callees || [])]);
+    if (calls.has(id)) return cid;
+  }
+  return null;
 }
 
 /**

@@ -91,6 +91,93 @@ Khi plugin bật, `bin/hitl-index` nằm trên PATH của Bash tool. Ngoài Clau
 
 Bắt đầu trong một project: `/hitl:setup` (tạo `.hitl/`, dò lệnh test/lint/typecheck, index lần đầu).
 
+### Nâng cấp từ 0.25.0
+
+0.26.0: **sửa ba chỗ Claude báo sai sự thật**, câu chữ của prompt plan và design giữ nguyên như 0.25:
+- **Số đếm sau mỗi vòng brief**: dòng chat `✅ recorded: <counts>` của `/hitl:plan` và `/hitl:design` trước đây do
+  Claude tự đếm và có lúc sai (vd. báo 9 scenario khi spec có 8). Giờ nó chép dòng `_Counts:_` của
+  `hitl-index spec validate <id>`: CLI đếm requirement, scenario, rule, flow, block bị xoá, term và quyết định (D) của
+  change. Bản JSON có thêm trường `tally` (mỗi change một mục).
+- **Gate của task rủi ro cao trong `/hitl:implement`**: thay `Function done. Continue?` bằng `<symbol> green.
+  Continue? (Y/n/<symbol>)`, hay `<symbol> written, not tested yet.` khi hàm đã viết nhưng test chỉ chạy tới nó qua một
+  hàm gọi còn là stub (`_Skip:_`). Hàm chưa có test chạy qua thì không còn bị gọi là "done".
+- **Stop hook**: không còn chặn kết thúc lượt ("Fresh passing tests required") với một hàm mà implementer báo
+  `unreachable`, tức là mọi test của nó chỉ tới được nó qua một hàm gọi cùng task còn giữ sentinel, và mọi lần chạy
+  fail đều fail ở một `TODO(impl)`. Trước đây Claude phải trả lời lặp 2–3 lần ở gate. Mọi trường hợp khác vẫn bị chặn
+  như cũ, kể cả khi test fail vì một assertion.
+
+**Reader review sau mỗi vòng plan/design** (config `readerReview`, **mặc định bật**). Bạn đọc file brief,
+`proposal.md` và `design.md` nhiều hơn mọi thứ khác, và Claude hay viết ở đó những tham chiếu chỉ nó hiểu: số trong
+danh sách riêng của nó ("function 2", "option B" khi file không có option B, "steps 1–4"), "the X" chưa hề giới thiệu ("the
+migration"), so sánh không nêu mốc ("the same result", "no new failure"), id không kèm tiêu đề, thuật ngữ dùng trước
+khi giải thích. Hai vòng A/B cho thấy thêm luật viết vào prompt chung làm giảm độ chính xác, nên prompt viết giữ
+nguyên và việc làm rõ là một bước riêng:
+- Sau khi ghi xong một vòng (hay `## Close`) và `proposal.md` / `design.md`, trước các dòng chat,
+  `hitl-index prose snapshot <id> --kind plan|design` chụp các file và tính các dòng vừa viết (vòng cuối của brief;
+  dòng đổi so với lần review trước; lần đầu thì cả `proposal.md` / `design.md`).
+- **Tiêu đề id do CLI thêm** (không gọi model): cũng lệnh snapshot đó thêm tiêu đề vào lần nhắc trần đầu tiên của
+  mỗi id trong các dòng vừa viết, theo luật "An id is never alone in prose" của `shared/conventions.md`:
+  `RAAC-BR2` → `RAAC-BR2 (Error kinds)`. Tiêu đề lấy từ chính các file của project: requirement, rule, scenario
+  (spec delta, living spec, archive), heading MADR `### <KEY>-D<n> <title>`, task, dòng `SC-<n>` của proposal; quyết
+  định của change khác không có tiêu đề ngắn thì ghi `(decision of change <tên>)`. Không thêm khi: id nằm trong
+  heading (danh sách phạm vi như `### Q14 … (RAAC-R1, RAAC-R15)`), bảng, dòng `>`, dòng `→`, code; ngay sau id đã có
+  ngoặc; hay câu đã nói id là gì (≥ 60 % chữ của tiêu đề có trong đoạn, như `the link expires after 30 minutes
+  (PWR-BR1)`). Bản chụp giữ bản nháp không tiêu đề; guard bỏ các tiêu đề này ra trước khi so, và khi trả file về
+  thì trả bản có tiêu đề.
+- Subagent mới `hitl:prose-reader` (model sonnet, ngữ cảnh mới) đóng vai developer biết lập trình nói chung, glossary,
+  `proposal.md` và `plan-brief.md` của change, nhưng không biết code và không thấy cuộc chat: hook chỉ cho nó đọc
+  brief, proposal, design, glossary của change và `GLOSSARY.md`. Nó liệt kê mỗi chỗ không xác định được: số trong
+  danh sách riêng, "the X" chưa giới thiệu, so sánh không mốc, chỉ chỗ mơ hồ, và (mới) `unknown-entity`: tên một
+  component, thư viện, mục của chuẩn, hệ thống ngoài hay đối tượng nghiệp vụ mà tên không nói nó là gì ("the
+  permission dependency", "AEP-122" không kèm chủ đề). Nó không nêu id của change (CLI đã thêm tiêu đề) và không nêu
+  chỗ trỏ về proposal hay plan brief ("(plan Q6)"). Nó không sửa gì, vì nó không biết câu trả lời.
+- **Đọc file dài theo phần**: các dòng cần đọc được chia thành phần tối đa 120 dòng, cắt ở heading `##`/`###` (mỗi
+  vòng, mỗi khối câu hỏi); mỗi phần một reader, chạy song song, đọc cả file làm ngữ cảnh nhưng chỉ nêu trong phần
+  của mình (tối đa 25 finding mỗi phần). Lý do: một reader đọc cả brief 453 dòng không nêu được gì ở vòng 2. Kết quả:
+  `.hitl/.inbox/prose-review.json`, `prose-review-2.json`…
+- Claude (có đủ ngữ cảnh) sửa **chỉ** các cụm bị nêu: thêm tên symbol, file, phương án, mốc so sánh. Với
+  `unknown-entity`: một cụm giải thích ngắn ở lần nhắc đầu ("the permission dependency (`require_permission`, the
+  FastAPI dependency that checks access)", "AEP-122 (resource paths)"), chỉ lấy từ nguồn đã đọc trong lần chạy (code,
+  docs, scout), không đoán; không biết thì bỏ qua. Finding sai (đã giới thiệu ở trên, là thuật ngữ glossary hay từ
+  lập trình thông dụng) thì bỏ qua.
+- `hitl-index prose guard <id>` so mỗi file với bản chụp, theo từng đoạn (đoạn bị ngắt dòng được phép ngắt lại): chỉ
+  được sửa sát chỗ bị nêu (trong 40 ký tự); mỗi đoạn giữ đủ id, số, đoạn code, đường dẫn, nhãn (`_Rec:_`,
+  `_Assumed:_`…), từ phủ định và SHALL/MUST; chữ thêm vào có số hay từ chỉ giới hạn ("than", "within", "at most",
+  "tối đa"…) phải chép từ chính file (`PROSE_NEW_CLAIM`); cấu trúc, số đoạn, số câu hỏi, `_Rec:_`, requirement,
+  scenario, heading không đổi; dòng `>` của bạn và các vòng cũ không bị đụng. Sai một luật thì file được trả về đúng
+  bản chụp.
+- Tắt: `hitl-index init --set readerReview=false` (hay ghi `"readerReview": false` vào `.hitl/hitl.config.json`).
+  `hitl-index change --json` in trường `readerReview`; plan và design đọc nó từ lệnh đã gọi lúc nạp, nên khi tắt
+  chúng chạy y như 0.25 (không thêm lệnh, không đọc thêm file). Config cũ không có khoá này dùng mặc định trong code
+  (bật).
+- Bật mặc định theo quyết định của người dùng; rủi ro đã biết (A/B lần 2, bản có tiêu đề id, `unknown-entity` và reader theo phần; `design-r1-rr` và
+  `plan-answered-rr`, mỗi case 2 lần; judge mù opus, hai thứ tự): 3/3 cặp có sửa thì bản cuối dễ đọc hơn (một cặp: một
+  thứ tự hoà), nhưng judge đánh FAIL độ chính xác 1/3 cặp: cụm giải thích "the project status (`hitl-index status`)"
+  đúng sự thật (lệnh đó in TFA-T1 là todo) nhưng không có trong bằng chứng judge được xem. Thêm nữa, 2/4 lần chạy sai
+  dạng dòng chat (`design_brief_chat`: 7 dòng; `plan_recorded_counts`: thiếu dòng `✅ recorded:`), y như lần 1.
+  Dòng chat nay do `hitl-index chat` in ra (xem dưới); A/B của phần rà soát prompt cho thấy dạng chat đúng ở mọi
+  lần chạy plan, design và tasks. Thêm khoảng 15–30 giây và
+  $0.20–0.29 mỗi vòng; brief dài thì mỗi phần một reader (brief 453 dòng: 4 reader, $0.80, 35 giây).
+- A/B lần 1: ghép cặp (bản nháp trước bước này với bản cuối, judge mù, hai thứ tự) trên `plan-en`,
+  `plan-answered`, `design-r1`, mỗi case 2 lần: 6/6 cặp bản cuối dễ đọc hơn, nhưng 1/6 cặp đổi nghĩa (một dòng của
+  bảng quyết định "≤ 30 min" bị diễn giải thành "younger than 30 minutes"). Sau đó guard có thêm luật
+  `PROSE_NEW_CLAIM` (chữ thêm vào có số hay từ chỉ giới hạn như "than", "within", "at most" thì phải chép từ chính
+  file); chạy lại trên 6 cặp đã ghi, luật này chặn đúng cặp đổi nghĩa và để yên 5 cặp kia, nhưng chưa đo lại bằng
+  lần chạy mới. Thêm khoảng 20–40 giây và $0.20–0.23 mỗi vòng.
+
+**Dòng chat cuối lần chạy plan/design do CLI in ra.** `hitl-index chat plan|design <id>` đọc brief và số đếm của
+`spec validate` rồi in đúng các dòng: vòng 1 mới viết → `Brief ready: … — answer in the file, then run /hitl:plan <id>`
+(design: `Design brief ready: …`); vòng sau → `✅ recorded: <counts>` và `Round <n>: <k> questions in <path> (_Hot_ <m>)`
+(design không có `_Hot_`); có `## Close` → `<path>: ready to approve — answer the Close section, then /hitl:<kind> <id>`.
+Skill chỉ bảo Claude in nguyên văn kết quả đó và không thêm gì, dù `readerReview` bật hay tắt. Lý do: ở cả hai A/B,
+Claude tự viết các dòng này thì có lần đếm sai hoặc viết thành 7 dòng.
+
+Eval mới: case `impl-status` (fixture `churn-impl`), check `plan_recorded_counts` (so số trong dòng `✅ recorded:` với
+spec đã ghi) và check `reader_review` (tắt: không bước nào chạy; bật: snapshot → reader → guard, kèm số finding, số đã
+sửa, kết quả guard).
+
+**Có cần migrate không:** không.
+
 ### Nâng cấp từ 0.24.0
 
 0.25.0: **fixture, fake và helper chỉ test dùng có chủ mới là `@impl test-author`.** Test-author viết thân của chúng
@@ -671,9 +758,11 @@ một dòng `⚠️ HITL: legacy dir .claude/custom/ — run hitl-index migrate`
                               ▼
                    /hitl:approve T done  (high)  ·  auto done (low, verdict PASS)
                               ▼
+                   (tuỳ chọn) /hitl:tidy <change-id> [gate] → /hitl:approve <change-id> intent
+                              ▼
                    /hitl:archive <change-id> [gate]  (delta → living spec .hitl/specs/, change → .hitl/archive/)
                               ▼  (tuỳ chọn)
-                   /hitl:tidy <change-id> [gate] → /hitl:approve <change-id> intent → hitl-index strip <change-id>
+                   hitl-index strip <change-id>
 
  Build rồi review   ─► /hitl:implement --feature <change-id> [--lane fast]  (một report gộp ở cuối)
  Sửa code ngoài Claude ─► /hitl:sync  (drift + trace report, re-approve / revert / defer / accept + amend spec)
@@ -798,7 +887,10 @@ code, giữ mô tả + `@calls`/`@concurrency`, không đụng test; index lại
 `hitl-index trace [task-id|change-id] [--capability <cap>] [--check] [--md] [--json]` (ma trận truy vết),
 `hitl-index tickets status|plan|record|diff|verify|server` (do `/hitl:tickets` dùng),
 `hitl-index feature <change-id> [--lane fast] [--report [--security-audit <dir>]] [--json]` (kế hoạch chạy feature / report gộp; `--security-audit` ghi link REPORT.md của audit),
-`hitl-index where <id> [--json]` (0.19: mọi chỗ của một id, cho editor nhảy tới; xem 3a).
+`hitl-index where <id> [--json]` (0.19: mọi chỗ của một id, cho editor nhảy tới; xem 3a),
+`hitl-index prose snapshot|guard <change-id> --kind plan|design [--no-restore] [--json]` (0.26: reader review của plan/design;
+xem "Nâng cấp từ 0.25.0"),
+`hitl-index chat plan|design <change-id> [--json]` (0.26: các dòng chat kết thúc một lần chạy plan/design).
 
 "Chỉ bạn" = skill có `disable-model-invocation: true`; Claude không tự gọi được.
 
@@ -1172,7 +1264,7 @@ validator của upstream). Phần nối với hitl nằm riêng ở `skills/revi
 | `reviews/<T>/decisions.json` | commit | quyết định accept/reject/defer của người; giữ số F-n ổn định |
 | `index/*` còn lại (index.json, index.md, .cache.json, state.json, .lock, .session/, contracts/, trace.md, `<provider>`.*.json) | ignore | sinh lại được / theo máy |
 | `reviews/<T>/*` còn lại (l0.json, findings*.json, review-context.md) | ignore | `/hitl:review` sinh lại |
-| `.inbox/` | ignore | file trung chuyển kết quả MCP; `route.json` = phán quyết của `work-router` (`hitl-index route` đọc rồi xoá) |
+| `.inbox/` | ignore | file trung chuyển kết quả MCP; `route.json` = phán quyết của `work-router` (`hitl-index route` đọc rồi xoá); 0.26: `prose-review.json` (và `prose-review-<n>.json`, mỗi phần một file) = finding của `prose-reader`, `prose/<id>/` = bản chụp trước khi sửa (`*.before.md`) và bản sau review (`*.base.md`, mốc cho lần sau) |
 
 `hitl-index init` ghi `.hitl/.gitignore` chuẩn (hoặc nối thêm các dòng còn thiếu, không xoá dòng cũ):
 ```

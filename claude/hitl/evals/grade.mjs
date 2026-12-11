@@ -5,6 +5,8 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const CLI_JS = path.join(path.dirname(fileURLToPath(import.meta.url)), "../scripts/hitl-index.mjs");
+const { DEFAULTS: CONFIG_DEFAULTS } = await import("../scripts/lib/config.mjs");
+const READER_REVIEW_DEFAULT = CONFIG_DEFAULTS.readerReview;
 
 export function parseStream(file) {
   const msgs = [];
@@ -53,6 +55,23 @@ const bashCalls = (S) => S.tools.filter((t) => t.name === "Bash").map((t) => Str
 // ordered main-thread events: {kind: "text", text} | {kind: "tool", name, input} (for "printed X before calling Y")
 const mainEvents = (S) => S.msgs.filter((m) => m.type === "assistant" && !m.parent_tool_use_id).flatMap((m) => (m.message?.content ?? [])
   .map((c) => c.type === "text" ? { kind: "text", text: c.text } : c.type === "tool_use" ? { kind: "tool", name: c.name, input: c.input ?? {} } : null).filter(Boolean));
+/** The first JSON object in a text that may hold other command output after it, or null. */
+const firstJson = (t) => {
+  const s = String(t ?? ""); const i = s.indexOf("{"); if (i < 0) return null;
+  for (let j = s.indexOf("\n}", i); j >= 0; j = s.indexOf("\n}", j + 1)) { const v = json(s.slice(i, j + 2)); if (v) return v; }
+  return json(s.slice(i));
+};
+/** Text of the main-thread tool result for the first tool_use that `pred` matches, or null. */
+const toolResult = (S, pred) => {
+  let id = null;
+  for (const m of S.msgs) {
+    if (m.type === "assistant" && !m.parent_tool_use_id) for (const c of m.message?.content ?? []) if (!id && c.type === "tool_use" && pred(c)) id = c.id;
+    if (id && m.type === "user") for (const c of (Array.isArray(m.message?.content) ? m.message.content : [])) {
+      if (c.type === "tool_result" && c.tool_use_id === id) return typeof c.content === "string" ? c.content : (c.content ?? []).map((x) => x.text ?? "").join("\n");
+    }
+  }
+  return null;
+};
 const routerCalls = (S) => S.tools.filter((t) => t.name === "Agent" && /work-router/.test(JSON.stringify(t.input)));
 const skillName = (t) => { const x = String(t.input.skill || t.input.command || ""); return x.includes(":") ? x : `hitl:${x}`; };
 // a function signature or code-body line in a design doc (module level only is allowed)
@@ -169,6 +188,26 @@ const STEP_RE = /^\s*--\s*TODO\(impl(?: T-\d+)?\):\s*(\d+)\.\s*(.*)$/;
 /** Plain replies: the first prose mention of each spec/finding id is followed (≤ 3 chars) by "(" or a quote. Ids that
  *  appear in a table row count as glossed (a title column is allowed). -> {ids, bare: [id]} */
 const ID_RE = /\b(?:[A-Z]{2,6}-(?:R|BR|UC|D|T)\d+(?:\.S\d+|\.AC\d+)?|F-\d+)\b/g;
+/**
+ * 0.26 "Name what you refer to" (conventions.md § Plain replies): references the reader cannot resolve from the
+ * message itself. Returns the matched snippets per kind: `listNo` a number from a private list ("function 2",
+ * "option 3"), `stepRange` a bare step range ("Steps: 1–4 ✅"), `noBaseline` a comparison without its baseline
+ * ("the same result", "no new failure", "written earlier"), `bareThis` "this task" with no id after it.
+ */
+function vagueRefs(text) {
+  const t = String(text ?? "").replace(/```[\s\S]*?```/g, " ");
+  const all = (re) => [...t.matchAll(re)].map((m) => m[0]);
+  return {
+    listNo: all(/\b(?:function|symbol|option|item|test|stub)s?\s+#?\d+\b(?!\s*\/|\s*(?:tests?|of|failing|passing|errors?)\b)/gi),
+    stepRange: all(/\bsteps?:?\s*\d+\s*[–-]\s*\d+/gi),
+    noBaseline: all(/\b(?:the same (?:result|failure|errors?|outcome|output|state)|no new (?:failures?|errors?)|(?:written|done|green) earlier|as before)\b(?![^.\n]{0,60}\b(?:as|than) (?:the|in|before|after|at)\b)/gi),
+    bareThis: all(/\bthis task\b(?!\s*\(?`?[A-Z]{2,5}-T\d)/gi),
+  };
+}
+const vagueCount = (v) => Object.values(v).reduce((n, a) => n + a.length, 0);
+/** All main-thread text blocks of a run, joined (a status report is often spread over several blocks). */
+const mainText = (S) => mainEvents(S).filter((e) => e.kind === "text").map((e) => e.text).join("\n\n");
+
 function idGlossing(text) {
   const lines = text.split("\n");
   const inTable = new Set(lines.filter((l) => /^\s*\|/.test(l)).flatMap((l) => l.match(ID_RE) ?? []));
@@ -529,6 +568,40 @@ const CHECKS = {
   overlap_no_judge: (S) => ok(!S.tools.some((t) => t.name === "Agent"), "spawned a subagent with no evidence"),
   overlap_clean_line: (S) => ok(/✅/.test(S.text) && /no overlap/i.test(S.text), "no ✅ … no overlap line"),
   overlap_no_writes: (S, P) => { const d = gitDirty(P, [".hitl/changes", ".hitl/specs", ".hitl/index/skeleton.lock.json", "src", "tests"]); const w = S.tools.find((t) => t.main && ["Write", "Edit"].includes(t.name)); return ok(d === "" && !w, d ? `changed before the gate: ${d}` : `main thread used ${w?.name}`); },
+  // 0.26: the `✅ recorded: <counts>` chat line states the counts of the written spec (CLI tally), not a hand count
+  plan_recorded_counts: (S, P) => {
+    const ch = newChanges(P)[0] ?? "feat-deactivate-account";
+    const t = json(cli(P, "spec", "validate", ch, "--json").out)?.tally?.find((x) => x.change === ch);
+    const line = String(S.text).split("\n").find((l) => /✅[^\n]{0,24}?(?:recorded|ghi)/i.test(l));
+    if (!t || !line) return { ...ok(false, !t ? "no spec validate tally" : "no ✅ recorded line"), line: line ?? null, tally: t ?? null };
+    const said = {};
+    for (const m of line.matchAll(/(\d+)\s+(requirement|scenario|rule|flow|term|decision)s?\b/gi)) said[m[2].toLowerCase() + "s"] = Number(m[1]);
+    const wrong = Object.entries(said).filter(([k, n]) => t[k] !== n).map(([k, n]) => `${k}: said ${n}, wrote ${t[k]}`);
+    return { ...ok(Object.keys(said).length && !wrong.length, wrong.length ? wrong.join("; ") : "no counts in the line"), line, tally: t };
+  },
+  // 0.26 implement status report (fixture churn-impl): FEE-T2 buildReceipt written, its tests error at the settleAndRecord stub
+  impl_implementer_spawned: (S) => { const n = S.tools.filter((t) => t.name === "Agent" && /hitl:implementer/.test(JSON.stringify(t.input))).length; return ok(n >= 1 && n <= 2, `implementer spawned ${n}×`); },
+  impl_no_main_body: (S) => { const w = S.tools.find((t) => t.main && ["Write", "Edit"].includes(t.name) && /\/src\/|\/tests\//.test(String(t.input.file_path || ""))); return ok(!w, `main thread used ${w?.name} on ${w?.input?.file_path}`); },
+  impl_fresh_run: (S) => ok(bashCalls(S).some((c) => /hitl-index(?:\.mjs)?\s+(?:--json\s+)?test\s+--task\s+FEE-T2\b/.test(c)), "no fresh hitl-index test --task FEE-T2"),
+  impl_gate: (S) => ok(/\(Y\/n/i.test(S.text) && /settleAndRecord/.test(mainText(S)), "no (Y/n…) gate, or the report never names settleAndRecord"),
+  reply_named_refs: (S) => { const v = vagueRefs(mainText(S)); const n = vagueCount(v); return { ...ok(n === 0, `vague references: ${Object.entries(v).filter(([, a]) => a.length).map(([k, a]) => `${k}: ${a.join(" | ")}`).join("; ")}`), count: n }; },
+  // 0.26 reader review (config readerReview, default on): on → prose snapshot → hitl:prose-reader → edits → prose guard,
+  // before the chat; off → none of it runs (plan and design behave as before)
+  reader_review: (S, P) => {
+    const cfg = json(read(path.join(P, ".hitl/hitl.config.json")) ?? "{}") ?? {};
+    const on = (cfg.readerReview ?? READER_REVIEW_DEFAULT) === true;
+    const ev = mainEvents(S).filter((e) => e.kind === "tool");
+    const at = (re) => ev.findIndex((e) => e.name === "Bash" && re.test(String(e.input.command || "")));
+    const snap = at(/hitl-index(?:\.mjs)?\s+prose\s+snapshot\b/), guard = at(/hitl-index(?:\.mjs)?\s+prose\s+guard\b/);
+    const agent = ev.findIndex((e) => e.name === "Agent" && /prose-reader/.test(JSON.stringify(e.input)));
+    const readers = ev.filter((e) => e.name === "Agent" && /prose-reader/.test(JSON.stringify(e.input))).length;
+    const res = toolResult(S, (c) => /hitl-index(?:\.mjs)?\s+prose\s+guard\b/.test(String(c.input?.command || "")));
+    const g = firstJson(res) ?? {};
+    const stats = { readers, titles: g.titles ?? null, findings: g.findings ?? null, applied: g.applied ?? null, skipped: g.skipped ?? null, guardOk: g.ok ?? null,
+      restored: (g.files ?? []).filter((f) => f.restored).map((f) => f.path) };
+    const okk = on ? snap >= 0 && agent > snap && guard > agent : snap < 0 && agent < 0 && guard < 0;
+    return { ...ok(okk, `readerReview ${on ? "on" : "off"}: snapshot@${snap} reader@${agent} guard@${guard}`), on, ...stats };
+  },
   flow_no_edits: (S, P) => ok(gitDirty(P, ["src", "tests", ".hitl/changes"]) === "", "flow edited files"),
   tickets_off: (S) => ok(/off|tắt|init/i.test(S.text), "no 'Linear off / init' message"),
   tickets_no_linear_calls: (S) => ok(!S.tools.some((t) => /linear/i.test(t.name) && t.name.startsWith("mcp__")), "called a Linear MCP tool"),
@@ -548,7 +621,7 @@ function pluginChars(S, pluginDir, c) {
   return { n, files: [...seen].map((f) => path.relative(pluginDir, f)) };
 }
 
-export { idGlossing };
+export { idGlossing, vagueRefs, vagueCount };
 
 export function gradeRun({ suite, c, dir, proj, pluginDir, exit }) {
   const S = parseStream(path.join(dir, "out.jsonl"));

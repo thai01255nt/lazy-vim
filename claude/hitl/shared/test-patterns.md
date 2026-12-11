@@ -76,7 +76,7 @@ Asserting on a call is allowed **only** at a true-external port when the call *i
 - **Outer loop** (`/hitl:test`): the `new` tests of one task's test plan (approved in the tasks brief), written from the
   contract and locked RED together: acceptance tests first, not Beck's one-test cycle. A batch for a ≤ 6-symbol slice
   with human-approved oracles; not upstream's "horizontal slicing" of a whole feature.
-- **Inner loop** (implementer, `/hitl:tdd`): one failing test at a time in file order, AC1 first. Write only the code
+- **Inner loop** (implementer; `/hitl:tdd` runs its own loop, without ACs): one failing test at a time in file order, AC1 first. Write only the code
   that test needs (within the TODO steps), run, see it green, take the next. Never write code for a test that is not
   current. A run that turns a test green is progress; only runs without progress count against the iteration cap.
 

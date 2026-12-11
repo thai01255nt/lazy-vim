@@ -12,6 +12,7 @@
 
 - [Business rule 1]
 - [Business rule 2]
+
 <!-- AUTO-GENERATED:END domain-logic -->
 
 # User Flows
@@ -20,6 +21,7 @@
 
 - [Use case 1]: [actor → step → step → outcome]
 - [Use case 2]: [short flow]
+
 <!-- AUTO-GENERATED:END user-flows -->
 
 # Glossary
@@ -28,6 +30,7 @@
 <!-- When .hitl/specs/GLOSSARY.md exists, this block only points to it (it is the living glossary). -->
 
 - [Term] → [meaning in this domain]
+
 <!-- AUTO-GENERATED:END glossary -->
 
 # Notes

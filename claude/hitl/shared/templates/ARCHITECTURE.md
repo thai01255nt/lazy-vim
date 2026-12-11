@@ -4,6 +4,7 @@
 
 - [Tech + major version] → [role]
 - [Tech + major version] → [role]
+
 <!-- AUTO-GENERATED:END tech-stack-roles -->
 
 # Component Roles
@@ -12,6 +13,7 @@
 
 - [component dir, e.g. src/services/] → [responsibility]
 - [component dir] → [responsibility]
+
 <!-- AUTO-GENERATED:END component-roles -->
 
 # System Interactions
@@ -32,6 +34,7 @@ graph TD
 
 - [entry point / HTTP routes / CLI / exported package API] → [where it lives, who calls it]
 - [external system] ← [adapter/module that talks to it]
+
 <!-- AUTO-GENERATED:END boundaries -->
 
 # Notes

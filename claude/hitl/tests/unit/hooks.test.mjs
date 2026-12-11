@@ -626,6 +626,24 @@ export function ${name}(): string[] {
     assertSilent(pre(root, "Grep", { pattern: "createUser" }, WR));
   });
 
+  test("prose-reader (0.26): reads only the files under review and the glossary, writes only its findings, runs nothing", async () => {
+    const { root } = await mkProject();
+    const PR = "hitl:prose-reader";
+    const R = (rel) => pre(root, "Read", { file_path: path.join(root, rel) }, PR);
+    for (const rel of [".hitl/changes/feat-x/plan-brief.md", ".hitl/changes/feat-x/design-brief.md", ".hitl/changes/feat-x/proposal.md",
+      ".hitl/changes/feat-x/design.md", ".hitl/changes/feat-x/glossary.md", ".hitl/specs/GLOSSARY.md", ".hitl/.inbox/prose-review.json"]) assertSilent(R(rel));
+    for (const rel of ["src/svc.ts", ".hitl/docs/ARCHITECTURE.md", ".hitl/changes/feat-x/specs/accounts/spec.md", ".hitl/changes/feat-x/.scout.json",
+      ".hitl/changes/feat-x/tasks.md", ".hitl/.inbox/prose/feat-x/design.md.before.md"]) assertDeny(R(rel), /prose-reader reads only/);
+    assertDeny(pre(root, "Read", { file_path: path.join(PLUGIN, "shared/conventions.md") }, PR), /prose-reader reads only/);
+    assertDeny(pre(root, "Grep", { pattern: "x" }, PR), /prose-reader reads only/);
+    assertSilent(pre(root, "Write", { file_path: path.join(root, ".hitl/.inbox/prose-review.json"), content: "{}" }, PR));
+    assertSilent(pre(root, "Write", { file_path: path.join(root, ".hitl/.inbox/prose-review-3.json"), content: "{}" }, PR));
+    assertDeny(pre(root, "Write", { file_path: path.join(root, ".hitl/.inbox/prose-review-x.json"), content: "{}" }, PR), /prose-reader may write only/);
+    assertDeny(pre(root, "Write", { file_path: path.join(root, ".hitl/changes/feat-x/plan-brief.md"), content: "x" }, PR), /prose-reader may write only/);
+    assertDeny(pre(root, "Edit", { file_path: path.join(root, ".hitl/changes/feat-x/design.md"), old_string: "a", new_string: "b" }, PR), /prose-reader may write only/);
+    assertDeny(pre(root, "Bash", { command: "hitl-index spec list --json" }, PR), /prose-reader runs no commands/);
+  });
+
   test("approve token: human-only, consumed once, dry-run and --by auto exempt", async () => {
     const { root } = await mkProject();
     const sid = "tok1";
@@ -966,6 +984,37 @@ export function ${name}(): string[] {
     assertSilent(hook("stop.mjs", stop));
     const sess = JSON.parse(fs.readFileSync(path.join(root, ".hitl/index/.session/st.json"), "utf8"));
     assert.equal(sess.stopBlocks, 0);
+  });
+
+  // 0.26: implement step 3 "unreachable" — a callee written before its caller, whose tests reach it only through a
+  // task caller that still holds its sentinel, is not a missing fresh pass; any other failure still blocks.
+  test("stop: no block for a callee whose tests reach it only through a stub caller; a real failure still blocks", async () => {
+    const { root, api } = await mkProject();
+    const f = path.join(root, "src/repo.ts");
+    const agentRepo = FILES["src/repo.ts"].replace("@impl manual", "@impl agent").replace("return email.toLowerCase();", "return email.trim().toLowerCase();");
+    fs.writeFileSync(f, FILES["src/repo.ts"].replace("@impl manual", "@impl agent"));
+    await api.updateIndex(root, null, { full: true });
+    hook("pre-tool.mjs", { session_id: "un", cwd: root, hook_event_name: "PreToolUse", tool_name: "Write", tool_input: { file_path: f, content: agentRepo }, agent_type: "hitl:implementer", agent_id: "a1" });
+    fs.writeFileSync(f, agentRepo);
+    hook("post-edit.mjs", { session_id: "un", cwd: root, hook_event_name: "PostToolUse", tool_name: "Write", tool_input: { file_path: f, content: agentRepo }, agent_type: "hitl:implementer", agent_id: "a1" });
+    await api.updateIndex(root, null, { full: true });
+    const index = await api.readIndex(root);
+    const ids = idsOf(index);
+    const run = (message) => ({ schema: "hitl.state/1", mutation: {}, reviews: {}, runs: { [ids.test]: { outcome: "fail", message, at: "2026-01-01T00:00:00Z",
+      testBodyHash: index.symbols[ids.test].bodyHash, coveredBodyHashes: { [ids.createUser]: index.symbols[ids.createUser].bodyHash, [ids.findByEmail]: index.symbols[ids.findByEmail].bodyHash } } } });
+    const stop = { session_id: "un", cwd: root, hook_event_name: "Stop", stop_hook_active: false };
+    // the only test fails at the createUser sentinel, and createUser (a stub of QT-T1) declares @calls findByEmail
+    fs.writeFileSync(path.join(root, ".hitl/index/state.json"), JSON.stringify(run("TODO(impl): createUser")));
+    const st = await import(pathToFileURL(path.join(LIB, "status.mjs")).href);
+    assert.equal(st.unreachableVia(index, run("TODO(impl): createUser"), ids.findByEmail), ids.createUser);
+    assertSilent(hook("stop.mjs", stop));
+    assertSilent(hook("stop.mjs", { session_id: "un", cwd: root, hook_event_name: "SubagentStop", agent_type: "hitl:implementer", agent_id: "a1" }));
+    // an assertion failure means the test reaches findByEmail: block as before
+    fs.writeFileSync(path.join(root, ".hitl/index/state.json"), JSON.stringify(run("expected 'a@x.io' to equal 'A@X.IO'")));
+    assert.equal(st.unreachableVia(index, run("expected 'a@x.io' to equal 'A@X.IO'"), ids.findByEmail), null);
+    const r = json(hook("stop.mjs", stop));
+    assert.equal(r.decision, "block");
+    assert.match(r.reason, /Fresh passing tests required before finishing: findByEmail/);
   });
 
   test("stop: SubagentStop blocks the implementer; stopGate:false disables", async () => {

@@ -16,7 +16,7 @@ tag-line   := WS* "@" RESERVED value? ( WS+ "@" RESERVED value? )* WS*
 RESERVED   := task | impl | status | prio | calls | concurrency | covers | ac | kind | origin | risk | dec | catches
 value      := text up to the next WS "@" RESERVED, or end of line, trimmed
 task       := TASKID (SEP TASKID)*                          TASKID := KEY "-T" [0-9]+   KEY := [A-Z]{2,5}
-SEP        := ("," | WS) WS*                               (list items: commas and/or spaces, 0.16)
+SEP        := ("," | WS) WS*                               (list items: commas and/or spaces)
 impl       := "agent" | "manual" | "test-author"
 status     := "skeleton" | "wip" | "red" | "green" | "verified" | "done"
 prio       := [0-9]+
@@ -28,7 +28,7 @@ kind       := "example" | "property" | "concurrency" | "golden" | "metamorphic" 
 origin     := "skeleton" | "test-author" | "human" | "agent-posthoc"
 risk       := "low" | "high"                               (per-symbol override; rare)
 dec        := DECID (SEP DECID)*                            DECID := KEY "-D" [0-9]+
-catches    := free text: the production defect that makes the test fail (tests only, 0.16)
+catches    := free text: the production defect that makes the test fail (tests only)
 ```
 
 ## 2. Rules
@@ -40,14 +40,15 @@ catches    := free text: the production defect that makes the test fail (tests o
   orchestrator names its callee/enum instead of re-explaining it; an enum alone defines each status. Ids (`<KEY>-T<n>`,
   `<KEY>-T<n>.AC<k>`, `<KEY>-D<n>`, spec and change ids) live only in tags (`@task`, `@dec`, tests' `@ac`), never in prose; drift reports
   `INTENT_TASK_REF` (text in backticks is ignored).
-- **Intent-only after an amendment** (0.17): a docstring or step comment states the current intent only, also on a
-  symbol an amendment changed. No history words: "previously", "now returns", "no longer", "changed from … to",
-  "used to", "old behaviour", "trước đây", "bây giờ trả về", "không còn". The history has its own places: why the
+- **Intent-only after an amendment**: a docstring or step comment states the current intent only, also on a
+  symbol an amendment changed. No history words: "previously", "now returns", "no longer sends", "changed from … to",
+  "used to", "old behaviour", "trước đây", "bây giờ trả về", "không còn gửi" (the canonical list; a verb follows
+  "no longer" and "không còn"). The history has its own places: why the
   behaviour changed → the spec delta `Changed:` / `Reason:` (and `## Change History` at archive); why the design
   changed → the superseded `<KEY>-D<n>` row and design.md `## Changelog`; the discussion → the amend brief; which work
   changed → tasks.md (`amend:`, `superseded:` lines, dropped tasks); the old contract text → the lock (`intentLog`);
   the code diff → git (the commit message).
-- **`INTENT_HISTORY`** (0.18, `scripts/lib/history.mjs`): the deterministic lint for those words, in the intent, the
+- **`INTENT_HISTORY`** (`scripts/lib/history.mjs`): the deterministic lint for those words, in the intent, the
   `TODO(impl)` steps and the numbered step comments of every symbol with `@task` or a lock entry. Phrase patterns in
   English and Vietnamese, never a single word, so domain words pass ("now" as a timestamp, `now()`, "old password",
   "a session no longer active", "the key used to sign", "the previously selected item", "mật khẩu cũ", "thời điểm bây
@@ -58,7 +59,7 @@ catches    := free text: the production defect that makes the test fail (tests o
   docstring; inside a line, or in a step comment, for that line only. Use it only when the compatibility is the current
   contract (e.g. "Accepts the v1 payload for clients that have not moved yet"). It is plain prose (in the intent hash),
   not a tag.
-- **Temporary code** (0.18): a symbol an amend task adds only so the old and the new form live side by side (a dual
+- **Temporary code**: a symbol an amend task adds only so the old and the new form live side by side (a dual
   write, a compatibility shim) is named in its task's `**Temp**: <name> (<type>) — <what>` line in tasks.md
   (`shared/formats/parallel-change.md`), never in a tag; its docstring states what it does now ("Writes the expiry in
   both columns."), and a contract task removes it.
@@ -90,7 +91,6 @@ catches    := free text: the production defect that makes the test fail (tests o
   0–3 per task. Adding/removing it never changes the intent hash and never needs re-approval. It resolves via the
   symbol's `@task` → the task's change (`← Change: <id>`) → that change's `design.md` `## Decisions` row (legacy v0.5
   tasks: the `← Planning:` file); an unknown `<KEY>-D<n>` is a `DEC_UNKNOWN` block in `hitl-index trace`.
-- Upgrade note: a docstring line that starts with `@dec …` used to be prose; it is now a tag (one-time `INTENT_CHANGED`).
 - Refs: prefer the short form `UserRepo.findByEmail`; use `src/repo/userRepo.ts#UserRepo.findByEmail` only when ambiguous.
 
 ## 3. Tag meanings

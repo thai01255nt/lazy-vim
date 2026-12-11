@@ -27,7 +27,8 @@ drift appears), state, ticket maps and review dirs, and writes the old → new m
 
 ## 1. Dry run (no writes)
 `hitl-index migrate --ids --dry-run --json`. Exit 3 → per conventions.
-- `.hitl/planning/*.md` present (v0.5) → first `hitl-index migrate --specs --dry-run`, show it, apply on Y, then go on.
+- `.hitl/planning/*.md` present (v0.5) → first `${CLAUDE_PLUGIN_ROOT}/skills/plan/references/migrate.md` steps 1–3
+  (dry run, the table with its recommended names, the `--map` apply on the `M` reply), then go on.
 - `status: "current"` (nothing to migrate) → `✅ ids are already 0.13 (change keys).` + `_Next:_ /hitl:flow`. Stop.
 - `status: "dirty"` (`.hitl/` or tagged source files have uncommitted changes, listed in `dirty[]`) → show the files, then GATE
   `1. _Rec:_ commit or stash them first, then /hitl:migrate again · 2. migrate anyway (--force)` END THE TURN. Never choose
@@ -71,7 +72,7 @@ say they stay unchanged and must be fixed by hand afterwards (`hitl-index trace 
 ## 4. Apply
 On Y: `hitl-index migrate --ids --keys "<the exact table>" [--force] --json` (`--force` only per the rule above).
 Exit 1 → print its reasons; nothing was written. Stop. Then verify, each must be clean:
-1. `hitl-index index --all --json`
+1. the apply JSON has `reindexed: true` (the apply reindexed; `reindexError` → ❌ that line)
 2. `hitl-index spec validate --json` (0 errors)
 3. `hitl-index trace --check --json` (no `block` items)
 4. `hitl-index drift --json` (no new drift: tag-only hashes were re-baselined)
@@ -85,7 +86,7 @@ _Tip:_ Commit it as one commit: chore(hitl): migrate to 0.13 ids
 Any check not clean → ❌ one line per item and `_Next:_ /hitl:sync` (never undo by hand; the git diff is the undo).
 Ticket trackers: markers in remote issues are rewritten on the next `/hitl:tickets push` (old markers are still read
 through the map). Old ids in chat or commits: `hitl-index context <old-id>` resolves them through `id-map.json`.
-_Next:_ `hitl-index status --json` `.next`.
+_Next:_ `hitl-index status --json` `.next.command`.
 
 ## Rules
 - Running it again is a no-op (`status: "current"`).

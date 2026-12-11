@@ -46,6 +46,10 @@ const WORK_ROUTER_BASH = new RegExp(HI + String.raw`(?:change|status|context|spe
 const WORK_ROUTER_WRITES = /(?:^|\s)--(?:sync-tags|out)\b/;
 
 const CUSTOM = HITL_PREFIX; // ".hitl/"
+// 0.26 prose-reader: its output, and the only files it may read
+const PROSE_REVIEW_REL = ".inbox/prose-review.json";
+const PROSE_REVIEW_RE = new RegExp(`^${HITL_RE}\\.inbox/prose-review(?:-\\d+)?\\.json$`); // one file per reader chunk
+const PROSE_READ_RE = new RegExp(`^${HITL_RE}(?:specs/GLOSSARY\\.md|changes/[^/]+/(?:plan-brief|design-brief|proposal|design|glossary)\\.md)$`);
 // 0.21: a tasks file (a change's tasks.md or a quick file); its header `> status: approved` is set only by the CLI
 const TASKS_DOC_RE = new RegExp(`^${HITL_RE}(?:changes/[^/]+/tasks\\.md|tasks/[^/]+\\.md)$`);
 const headerApproved = (text) => /^> status: approved\b/m.test(String(text ?? "").split(/^## /m)[0]);
@@ -481,6 +485,16 @@ async function main(input) {
     if (EDIT_TOOLS.has(tool) && rel !== CUSTOM + ".inbox/route.json") deny(`work-router may write only ${CUSTOM}.inbox/route.json`);
     if (tool === "Bash" && (!safeBash(cmd, WORK_ROUTER_BASH) || WORK_ROUTER_WRITES.test(cmd)))
       deny("work-router may run only: hitl-index change, status, context, spec list|show (no --sync-tags, --out, chaining or redirection)");
+  }
+
+  // 4d. prose-reader (0.26 reader review): plays a developer who sees only the text a plan/design run wrote, so it reads
+  // only a change's brief, proposal, design and glossary files plus the living GLOSSARY.md, runs nothing and writes
+  // only its findings
+  if (R === "prose-reader") {
+    if (EDIT_TOOLS.has(tool) && !PROSE_REVIEW_RE.test(rel ?? "")) deny(`prose-reader may write only ${CUSTOM}${PROSE_REVIEW_REL} (or prose-review-<n>.json)`);
+    if (tool === "Bash") deny("prose-reader runs no commands");
+    if (READ_TOOLS.has(tool) && !(rel && (PROSE_READ_RE.test(rel) || PROSE_REVIEW_RE.test(rel))))
+      deny("prose-reader reads only the files under review and the glossary (no code, no other docs)");
   }
 
   // 6. Edit simulation

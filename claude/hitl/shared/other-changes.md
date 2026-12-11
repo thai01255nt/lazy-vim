@@ -10,7 +10,7 @@ is the user's call: never decide an order yourself, never write a note into anot
 In A's plan, design, implement or review, when the user or you spot work outside A's scope:
 - **Small** (still A's WHAT: a behaviour of A's own requirements, one task at most) → amend A
   (`/hitl:plan A amend`, `/hitl:design A amend`) or a note `N-k` (conventions.md).
-- Inside an amend brief (0.17) each candidate is an `[X]` question — accept into A's scope · own change (`--before`
+- Inside an amend brief each candidate is an `[X]` question — accept into A's scope · own change (`--before`
   or after) · drop — with this size rule as its `_Rec:_` (small → accept, big → own change; `amend-spec.md` §3).
 - **Big** (needs its own spec; new behaviour A's proposal does not name; more than 1 task; another capability) → print
   `_Tip:_ Out of scope for A: <X> — big enough for its own change → /hitl:go <X> --before A` and carry on with A.
@@ -89,9 +89,6 @@ checked here. Changes B already waits for (`waitsFor: true`) need nothing more.
 
 ## 6. On demand: `/hitl:overlap <A> [<B> <C> …]`
 Compares one active change with several (`--with B,C`; no targets = every other active change) at any phase, e.g.
-after a branch merge brought in other changes, or when two changes moved on since their plans. Deterministic first
-(`hitl-index overlap A --with B,C --json`, with a `code` section: symbols and files both changes' tasks name, drift on
-A's locked symbols in the other's files); no evidence → `✅` and nothing else. Else one `hitl:spec-reviewer` judges A
-and all candidates as one cluster (a Given/When/Then witness quoting each change, or the finding is dropped) and one
-gate line per finding: `1. adjust <one side>` (→ `/hitl:plan <id> amend`) · `2. both sides` (§3 notes into the
-affected change(s) with `--source`, which then wait, §5) · `3. not an overlap` (nothing written).
+after a branch merge brought in other changes, or when two changes moved on since their plans: a deterministic pass,
+one `hitl:spec-reviewer` judge over the whole cluster, then one gate line per finding (adjust one side · both sides,
+§3 notes that then wait, §5 · not an overlap). The steps: `skills/overlap/SKILL.md`.

@@ -22,7 +22,7 @@ test("spec validate --json: hitl.spec-validate/1 shape, exit 0 clean / 1 on erro
   const r = cli(root, "spec", "validate", "--json");
   assert.equal(r.code, 0, r.err);
   const d = r.json();
-  assert.deepEqual(keys(d), ["counts", "items", "ok", "schema", "summary", "targets"]);
+  assert.deepEqual(keys(d), ["counts", "items", "ok", "schema", "summary", "tally", "targets"]);
   assert.equal(d.schema, "hitl.spec-validate/1");
   assert.deepEqual(d.targets.map((t) => [t.kind, t.id]), [["living", "accounts"], ["living", "GLOSSARY"], ["change", "feat-password-reset"]]);
   assert.deepEqual(keys(d.targets[2]), ["files", "id", "kind"]);
@@ -42,6 +42,23 @@ test("spec validate --json: hitl.spec-validate/1 shape, exit 0 clean / 1 on erro
   assert.equal(cli(root2, "spec", "validate", "--json").code, 0);
   assert.equal(cli(root2, "spec", "validate", "--strict", "--json").code, 1);
   assert.equal(cli(root2, "spec", "validate", "feat-nope").code, 1);
+});
+
+// 0.26: `tally` gives the counts the `✅ recorded: <counts>` chat line of /hitl:plan and /hitl:design prints
+test("spec validate: tally counts a change's requirements, scenarios, rules, flows, removed blocks, terms and decisions", () => {
+  const root = project();
+  const d = cli(root, "spec", "validate", "feat-password-reset", "--json").json();
+  // PWR-R1 (2 scenarios), PWR-R2 (1), MODIFIED LACC-R1 (3); PWR-BR1; PWR-UC1; REMOVED LACC-R2; Reset link; PWR-D1, PWR-D2
+  assert.deepEqual(d.tally, [{ change: "feat-password-reset", requirements: 3, scenarios: 6, rules: 1, flows: 1, removed: 1, terms: 1, decisions: 2 }]);
+  assert.match(cli(root, "spec", "validate", "feat-password-reset").out,
+    /^_Counts:_ feat-password-reset: 3 requirements, 6 scenarios, 1 rule, 1 flow, 1 removed, 1 term, 2 decisions$/m);
+  // a superseded decision and a REMOVED term do not count; one scenario more is counted
+  const f = path.join(root, ".hitl/changes/feat-password-reset/specs/accounts/spec.md");
+  fs.writeFileSync(f, fs.readFileSync(f, "utf8").replace(/(#### Scenario: PWR-R2\.S1)/, "#### Scenario: PWR-R2.S2 Extra\n- WHEN a\n- THEN b\n\n$1"));
+  const dm = path.join(root, ".hitl/changes/feat-password-reset/design.md");
+  fs.writeFileSync(dm, fs.readFileSync(dm, "utf8").replace(/(\| PWR-D2 \|.*\| )accepted \|/, "$1superseded by PWR-D1 |"));
+  const t = cli(root, "spec", "validate", "feat-password-reset", "--json").json().tally[0];
+  assert.deepEqual([t.scenarios, t.decisions], [7, 1]);
 });
 
 test("spec list --json: hitl.spec-list/1", () => {

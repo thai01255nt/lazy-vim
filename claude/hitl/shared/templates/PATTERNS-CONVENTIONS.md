@@ -6,6 +6,7 @@
 - **Classes**: [convention]
 - **Methods**: [convention]
 - **Tests**: [file naming + title style]
+
 <!-- AUTO-GENERATED:END naming-patterns -->
 
 # Code Patterns
@@ -16,6 +17,7 @@
 - **Data Validation**: [approach / library]
 - **Logging**: [logger + structure]
 - **Dependency Injection**: [constructor injection / module singletons / none]
+
 <!-- AUTO-GENERATED:END code-patterns -->
 
 # Architecture Patterns
@@ -24,6 +26,7 @@
 
 - **Component Structure**: [layering / organization]
 - **Data Flow**: [request → layer → layer → storage]
+
 <!-- AUTO-GENERATED:END architecture-patterns -->
 
 # Testing Conventions
@@ -34,6 +37,7 @@
 - **Location**: [tests/ | __tests__/ | next to source]
 - **Naming**: [*.test.ts | test_*.py], titles `<KEY>-T<n>.AC<k> …` for HITL tests
 - **Fixtures**: [factories / fixtures dir / none]
+
 <!-- AUTO-GENERATED:END testing-conventions -->
 
 # Notes

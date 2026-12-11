@@ -11,7 +11,7 @@ evidence before any claim). Resume = the same command: already-implemented tasks
 `error` and `candidates`, stop. It returns `items[]` in run order (topological by blocked-by, then prio, then id) with
 `lane` (`fast` low risk · `override` high risk + `--lane fast` · `normal` high risk), `action`, `status`, `drift`,
 plus `current`, `phase`, `stop`, `cycle`, `overrideTasks`.
-Then `hitl-index change <change-id> --json`: `wait` non-null (0.12: the change holds a note from another change that is
+Then `hitl-index change <change-id> --json`: `wait` non-null (the change holds a note from another change that is
 not archived yet, or not taken in) → print its `reasons[]` and `_Next:_` its `next`, stop (no task of the change runs).
 
 Print once:
@@ -33,11 +33,12 @@ Before each task, re-run `hitl-index feature <change-id> [--lane fast] --json` a
 - `phase: "review"` → step 3.
 - `stop` set → _Stop:_ print it and `_Next:_ resume with /hitl:implement --feature <change-id>[ --lane fast]` (after the human step). End.
   (`stop` covers block-level drift, a human approval a normal-lane task waits for, a task blocked outside the feature,
-  and a task an open amend brief holds — action `held`, 0.17: answer and approve the amend brief first.)
+  and a `held` task: an open amend brief touches it (answer and approve the amend brief first), or its task set is not
+  approved yet (`TASKS_NOT_APPROVED`: the stop names the command).)
 - `current.action`:
   - `implement` → run SKILL.md steps 1–5 for `current.id` as if the user typed `/hitl:implement <T> --all`
     (lane `override` → with `--lane fast`, `BY = human-override`; lane `fast` → `BY = auto`). No per-symbol gates for
-    agent symbols in any lane except `normal` high risk, which keeps its "Function done. Continue?" gate.
+    agent symbols in any lane except `normal` high risk, which keeps its "<symbol> green. Continue?" gate.
   - `skeleton` → invoke the `hitl:skeleton` skill for the task: it stops at its gate. End the turn there.
   - `test` → invoke the `hitl:test` skill (`<T> fill`): high risk stops at its lock gate. End the turn there.
 - After an `implement` task: fresh `hitl-index test --task <T> --json` and `hitl-index drift --task <T> --json`.

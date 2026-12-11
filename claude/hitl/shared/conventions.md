@@ -12,7 +12,7 @@ review).
 - Call `hitl-index <cmd>`. If it is not on PATH, use `node ${CLAUDE_PLUGIN_ROOT}/scripts/hitl-index.mjs <cmd>`
   (unquoted path so it matches the skills' `Bash(node *hitl-index.mjs *)` permission; quote only if the path has spaces).
 - Always pass `--json` when you parse the output. Exit codes: 0 ok, 1 precondition/drift fail, 2 usage, 3 not initialized.
-- Exit 3 or "not initialized" → print `❌ HITL not initialized here. Run /hitl:setup` and stop (unless the skill says otherwise).
+- Exit 3 or "not initialized" → print `❌ HITL not initialized here. _Next:_ /hitl:setup` and stop (unless the skill says otherwise).
 - Never write index/lock/state JSON yourself. Tooling owns them.
 
 ## Gate protocol (Universal Stop Protocol)
@@ -24,9 +24,14 @@ A step marked `GATE` is a real stop:
 - Missing required input at a gate (file, task id) → show the error and stop; do not guess.
 - A gate question must be answerable without scrolling: restate the options in plain words.
 - Not a chat gate: the interview rounds of `/hitl:plan` and `/hitl:design`, and the review of a task set by
-  `/hitl:tasks` (0.21, the tasks brief). They live in a brief file the user answers
+  `/hitl:tasks` (the tasks brief). They live in a brief file the user answers
   in the editor (format: `shared/interview.md` §4; answer grammar: §6, where `?` means "don't know", not "explain
-  again"). A run that writes a round ends with ≤ 3 chat lines.
+  again"). A run that writes a round or a Close ends with ≤ 3 chat lines and nothing else: plan and design print the
+  output of `hitl-index chat` as it is, tasks its `Round` line and the command; no summary, table or question before
+  or after them and no rewording (Plain replies and Readable prose do not apply to these lines; a question asked in
+  chat still gets its answer after them, § Chat while a brief is open). The reason: the user reads the brief, where
+  every recorded answer, correction, carried question and `_Disc:_` already stands; the chat only points at it, and a
+  summary there is a second copy nobody checks.
 
 ## Plain replies (shared language)
 - Use the project's words: the `### Term:` names in `.hitl/specs/GLOSSARY.md` and the change's `glossary.md`, never their
@@ -52,7 +57,7 @@ A step marked `GATE` is a real stop:
 
 ## Readable prose
 Applies to the content Claude writes for a developer or a business reader: brief questions, `_Rec:_`, `_Disc:_`,
-`_Assumed:_`, proposal, spec and design prose, chat answers. The chat-length limits of a run (≤ 3 lines after a round)
+`_Assumed:_`, proposal, spec and design prose, chat answers. The chat lines that end a brief run (Gate protocol)
 stay as they are. These rules change how a sentence is built, not how much is said. **Accuracy comes first**: they
 never drop a fact, constraint, edge case, id, number, reason, trade-off or unknown. When a rule and accuracy conflict, accuracy wins.
 - **Main point first.** The first sentence states the decision or the answer, the next says why, and details come last.
@@ -150,7 +155,7 @@ Pre-0.13 ids (`T-n`, `D-n`) and legacy shared quick ids (`QT-T7`) → `IDS_LEGAC
   only `hitl-index spec merge|archive` writes them; behaviour changes go through a change (`amend-spec.md`).
 - Edit generated files: `index/**` (incl. `index/<provider>.*.json`), `docs/CODEBASE-MAP.md`, `reviews/*.review.md`,
   `reviews/feature-*.md`, `reviews/feature-*.security.json`,
-  `skeleton.lock.json`, `state.json`, `<provider>.map.json` — linear|jira|github (only `hitl-index tickets record|diff --relink` writes it).
+  `skeleton.lock.json`, `state.json`, `<provider>.map.json` — linear|jira|github (only `hitl-index tickets record|verify|diff --relink` writes it).
 - Change an existing `@status` value, or the tasks md `status:` / `[ ]`/`[x]` boxes (only `hitl-index status
   --sync-tags` does). The one exception: `@status skeleton` on a symbol a step tags into its task — /hitl:skeleton §3
   (new stubs, and symbols an earlier task already tagged), /hitl:sync "orphan → task id", and the private helpers the

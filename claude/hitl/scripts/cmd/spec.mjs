@@ -14,6 +14,18 @@ const USAGE = `usage: hitl-index spec <sub> [args] [--json]
   merge <change-id> [--dry-run] [--renumber] [--accept-base <ID,…>]
   archive <change-id> [--dry-run] [--force] [--renumber] [--accept-base <ID,…>]`;
 
+/** "6 requirements, 8 scenarios, 1 rule, 2 terms" — the parts that are not 0 (requirements and scenarios always). */
+export function tallyLine(t) {
+  const part = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  const out = [part(t.requirements, "requirement", "requirements"), part(t.scenarios, "scenario", "scenarios")];
+  if (t.rules) out.push(part(t.rules, "rule", "rules"));
+  if (t.flows) out.push(part(t.flows, "flow", "flows"));
+  if (t.removed) out.push(`${t.removed} removed`);
+  if (t.terms) out.push(part(t.terms, "term", "terms"));
+  if (t.decisions) out.push(part(t.decisions, "decision", "decisions"));
+  return out.join(", ");
+}
+
 const usage = (msg) => Object.assign(new Error(msg ? `${msg}\n${USAGE}` : USAGE), { usage: true });
 const ICON = { error: "❌", warn: "⚠️", info: "_Info:_" };
 
@@ -43,6 +55,7 @@ async function cmdValidate(argv, ctx) {
   else if (!ctx.quiet || !r.ok) {
     for (const i of r.items) console.log(`${ICON[i.level]} ${i.code} ${i.file ?? ""}${i.line ? `:${i.line}` : ""}${i.ref ? ` [${i.ref}]` : ""} — ${i.message}`);
     for (const s of r.summary) console.log(`_Delta:_ ${s.change} · ${s.capability ?? "(glossary)"}${s.key ? ` (${s.key})` : ""}${s.new ? " new" : ""}: +${s.added.length} ~${s.modified.length} -${s.removed.length}`);
+    for (const t of r.tally || []) console.log(`_Counts:_ ${t.change}: ${tallyLine(t)}`);
     for (const o of r.orderNotes || []) console.log(`_Note ${o.note}_ ${o.change} ${o.created ? "order note added" : "order note grew"} (after ${o.from}): refs ${o.added.join(", ") || "none"}`);
     console.log(`${r.ok ? "✅" : "❌"} spec validate: ${r.counts.error} error(s), ${r.counts.warn} warning(s) · ${r.targets.length} target(s)`);
   }

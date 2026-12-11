@@ -16,7 +16,7 @@ Security lens + full audit: `${CLAUDE_PLUGIN_ROOT}/skills/review/references/secu
 Arguments: `$ARGUMENTS` → `<task-id>` (full review) · `<task-id> fix F-n[,F-m]` · `<task-id> amend F-n` · `<task-id> recheck` ·
 `<task-id> --in-feature` ·
 `--security-audit [<change-id>|repo] [--out <dir>] [--profile quick|standard|deep]` (section "Full security audit").
-`--in-feature` (from `/hitl:implement --feature`): run the full review but skip step 8's gate question and the
+`--in-feature` (from `/hitl:implement --feature`): run the full review but skip step 9's gate question and the
 "next frontier" line; the feature run asks once for all tasks. Low-risk PASS still auto-approves `done`.
 A bare reply `accept F-1` / `reject F-2 <reason>` / `defer F-3` / `amend F-4` after a review gate is a decision (see Decisions).
 
@@ -39,25 +39,17 @@ Paths below are relative to the project: `R = .hitl/reviews/<T>`.
 2. **L0**: `hitl-index l0 <T> --json` (writes `R/l0.json`). Note failing gates (L0 "gates" are automated checks —
    tests, drift, trace, terms — not gate stops).
    If tests fail or drift has a `block` item → L1 runs **only the contract lens**.
-   The `trace` gate (`hitl.trace/2`: requirement → scenario → AC → test → symbol) is `fail` only on block items —
-   broken references: `CHANGE_MISSING`, `REQ_UNKNOWN`, `SCN_UNKNOWN`, `RULE_UNKNOWN`, `REQ_INACTIVE` (the task's own
-   change removes it), `SPEC_STALE` (an archived task refs an id a later change removed; block only while the task is
-   not done), `DEC_UNKNOWN`, `AC_UNKNOWN`, `COVERS_UNRESOLVED` (legacy plannings: `PLANNING_MISSING`, `R-n` codes).
-   Gaps (`AC_NOT_PROVEN`, `AC_COVERED_UNRESOLVED`, `SCN_NO_AC`, `REQ_NO_AC`, `AC_REQ_LEVEL`, …) make it `warn` — list
-   them, never block on them. ACs with test decision `none:` or `manual:` are info (`AC_NO_TEST_BY_DECISION`,
-   `AC_MANUAL_CHECK`), never "not proven"; `l0.trace.budget` = the task's active tests vs `new` rows + 2.
-   An AC with `override` in `l0.trace.acs` (0.20: the human's `none!:`/`manual!:` over a security, concurrency or data
-   risk, info `AC_TEST_OVERRIDE`) is listed in the report (`⚠️ test override <AC> — <reason>`); the security and
-   concurrency lenses still run from the task risk.
-   The `mutation` gate fails for a high-risk task when a mutation command is configured and a symbol is unmutated or
-   below the threshold (`mutationRequired: "high"`, the default since 0.16).
+   List the failing and `warn` gates in the report; the rules of the gates below:
+
+   | Gate | fail / warn rule | Report line |
+   |---|---|---|
+   | The `trace` gate (`hitl.trace/2`: requirement → scenario → AC → test → symbol) | `fail` only on block items — broken references: `CHANGE_MISSING`, `REQ_UNKNOWN`, `SCN_UNKNOWN`, `RULE_UNKNOWN`, `REQ_INACTIVE` (the task's own change removes it), `SPEC_STALE` (an archived task refs an id a later change removed; block only while the task is not done), `DEC_UNKNOWN`, `AC_UNKNOWN`, `COVERS_UNRESOLVED` (legacy plannings: `PLANNING_MISSING`, `R-n` codes). Gaps (`AC_NOT_PROVEN`, `AC_COVERED_UNRESOLVED`, `SCN_NO_AC`, `REQ_NO_AC`, `AC_REQ_LEVEL`, …) make it `warn`, never block. ACs with test decision `none:` or `manual:` are info (`AC_NO_TEST_BY_DECISION`, `AC_MANUAL_CHECK`), never "not proven"; `l0.trace.budget` = the task's active tests vs `new` rows + 2. | the gaps. An AC with `override` in `l0.trace.acs` (the human's `none!:`/`manual!:` over a security, concurrency or data risk, info `AC_TEST_OVERRIDE`): `⚠️ test override <AC> — <reason>`; the security and concurrency lenses still run from the task risk |
+   | The `mutation` gate | `fail` for a high-risk task when a mutation command is configured and a symbol is unmutated or below the threshold (`mutationRequired: "high"`, the default) | the failing gate |
+   | The `terms` gate | `warn` when a task intent uses a glossary `_Avoid_` word (`TERM_AVOIDED`, with the term to use); never blocks | the word and the term to use |
+   | The `history` gate | `warn` when an intent or step comment of the task uses history wording (`l0.history.items`, `INTENT_HISTORY`: "previously", "now returns", "no longer", "trước đây", …); never blocks | each item with the fix: keep the current contract, move the history to the delta `Changed:`/`Reason:`, the Changelog, the amend brief or the commit message |
+
    `l0.trace.spec[<symbol>]` gives each symbol's spec block (`change`, `archived`, `capability`, `design`, decisions,
    requirements with `scenario`) — the reviewers and `amend F-n` use it.
-   The `terms` gate is `warn` when a task intent uses a glossary `_Avoid_` word (`TERM_AVOIDED`, with the term to use); never blocks.
-   The `history` gate (0.18) is `warn` when an intent or step comment of the task uses history wording (`l0.history.items`,
-   `INTENT_HISTORY`: "previously", "now returns", "no longer", "trước đây", …); never blocks. List it in the report
-   with the fix: keep the current contract, move the history to the delta `Changed:`/`Reason:`, the Changelog, the
-   amend brief or the commit message.
 3. **Lens selection**: `hitl-index risk <T> --json` (`lenses`, per-symbol reasons) and the task risk.
    - always `contract`, `tests`
    - `concurrency` if any symbol has `@concurrency` ≠ none or features ∩ {async, lock, thread, timer} or a task risk reason starts with `concurrency`
@@ -89,8 +81,14 @@ Paths below are relative to the project: `R = .hitl/reviews/<T>`.
    "Findings needing a decision" cards (a card may carry `spec: PWR-D1 · ACC-R3.S1` and the `amend F-n` hint), and the
    `## Structure (suggestions)` list when present (never gated).
    Mention the collapsed count (minor / below threshold) without listing them.
-8. **Gate or finish**:
-   - `human required > 0` → run the tickets block (step 9) first, then GATE: one line per finding,
+8. **Ticket tracker (optional, fail-open; Linear, Jira or GitHub)** — once per full review or recheck, before step 9's
+   gate question; when step 9 approves with `--by auto`, after that approve: `hitl-index tickets status --json`. If
+   `enabled && configured && autoPush.onReview` → invoke the Skill `hitl:tickets` with `push <T> --auto` (upserts the
+   verdict comment and state). If the task is mapped and the verdict is PASS, print its `prLine` (e.g.
+   `PR: Fixes ENG-123`, `PR: Fixes #12`). Command missing, error, or anything else → skip silently; it never changes the
+   verdict, the gate or this skill's result.
+9. **Gate or finish**:
+   - `human required > 0` → GATE: one line per finding,
      `F-1 (<the problem in plain words, glossary terms>) → accept/reject/defer/amend`, then `— or "fix F-1". HUMAN-routed
      functions: open <file> beside the report.`
      End turn. (`amend` is offered for findings with a `spec:` line and category intent, scope or todo-flow.)
@@ -98,11 +96,6 @@ Paths below are relative to the project: `R = .hitl/reviews/<T>`.
      (`hitl-index status --json` `.next`). Risk high → ✅ and `_Next:_ /hitl:approve <T> done`.
    - verdict FAIL (tests/drift/trace block) with nothing for the human to decide → _Stop:_ print the failing gates and
      `_Next:_ /hitl:implement <T>` (red tests), `/hitl:sync` (drift or trace references).
-9. **Ticket tracker (optional, fail-open; Linear, Jira or GitHub)** — once per full review or recheck, as the last step (before the gate question when
-   there is one): `hitl-index tickets status --json`. If `enabled && configured && autoPush.onReview` → invoke the Skill
-   `hitl:tickets` with `push <T> --auto` (upserts the verdict comment and state). If the task is mapped and the verdict is
-   PASS, print its `prLine` (e.g. `PR: Fixes ENG-123`, `PR: Fixes #12`). Command missing, error, or anything else → skip silently; it never
-   changes the verdict, the gate or this skill's result.
 
 ## Decisions (reply to the gate)
 
@@ -117,6 +110,7 @@ user said "fix").
    the task's change and the finding text). Route `chat · gate` (wording only): `_Delta:_` preview, `_Impact:_` block
    (`note apply --from "/hitl:review <T> amend F-n"`), GATE `Apply? (Y/n/edit)`, END THE TURN. Route `brief`: write the
    amend brief (amend-spec.md §4.1), `_Next:_ answer <file>, then /hitl:plan <id> amend`; the review waits for it.
+   Routes `chat · tasks-update` and `chat · mini-change`: amend-spec.md §2 "Callers in the middle of a task".
 3. On Y apply it; if the locked contract must change too, print what changes in the skeleton and
    `_Next:_ edit the skeleton, then /hitl:approve <T> skeleton <symbols>`. Then `hitl-index report <T> --json`.
 Also offer `amend F-n` when the human accepts a contract finding that implies a different design.
@@ -134,6 +128,8 @@ Follow `references/fix-loop.md`. Summary:
    - `@impl agent` symbol + reproducible behaviour → **test first**: `hitl:test-author` writes a failing test for the finding
      (contract pack + finding text) → fresh run shows it red → `hitl:implementer` makes it green (slice via
      `hitl-index context <ref> --out .hitl/index/contracts/<T>.impl.md`) → fresh `hitl-index test --task <T> --json`.
+   - `@impl agent` symbol, not reproducible by a test (naming, structure, perf without a measurable trigger) →
+     `hitl:implementer` fixes it; existing tests must stay green.
    - `@impl manual` symbol → print the finding as a `_Yours:_` TODO card for the human (file:line, evidence, suggested fix). Never edit it.
    - `@impl test-author` symbol (test support) → `hitl:test-author` rewrites it from the contract pack plus the finding,
      a fresh `hitl-index test --task <T> --json` shows the tests it now fails, and the human re-locks with
@@ -141,6 +137,7 @@ Follow `references/fix-loop.md`. Summary:
    - category `structure` (refactor suggestion, never a blocker) → refactor pass under green, untouched tests (fix-loop §6).
    - contract / intent / scope findings (category intent, todo-flow, scope) → human: they may need a skeleton change +
      `/hitl:approve <T>`. Print what would change and offer `amend F-n`; do not edit locked signatures or docstrings.
+   - a weakened test or an edited locked test → human: they approve the new test (`/hitl:approve <T> tests`) or revert it.
 4. Max `review.maxFixRounds` (default 2) rounds per finding; then _Stop:_ escalate with the evidence.
 5. After fixes: run **recheck** (below).
 
@@ -151,8 +148,8 @@ Follow `references/fix-loop.md`. Summary:
    None changed and L0 unchanged → print the existing verdict, stop.
 3. Regenerate the review context (step 4) and rerun L1 only for the lenses that apply to the changed symbols
    (tell each reviewer: `Focus symbols: <ids>`).
-4. Verifier: pass the new lens files **and** the previous `R/findings.json` so findings on unchanged symbols are carried
-   over unchanged; findings on changed symbols come only from the new lens files.
+4. Verifier: pass the new lens files, the previous `R/findings.json` **and** the changed symbol ids from step 2, so
+   findings on unchanged symbols are carried over unchanged; findings on changed symbols come only from the new lens files.
 5. `hitl-index report <T> --json`, then steps 8–9. The Outcome log shows "fixed, re-review pass" for keys that disappeared.
 
 ## Full security audit (`--security-audit`)

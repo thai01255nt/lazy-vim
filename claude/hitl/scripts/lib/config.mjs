@@ -37,6 +37,11 @@ export const DEFAULTS = Object.freeze({
   mutationThreshold: 0.8,
   orphanScope: "tracked-files",
   stopGate: true,
+  // 0.26: true → /hitl:plan and /hitl:design spawn the hitl:prose-reader after writing a round, proposal.md or design.md
+  // and name the references it cannot resolve (hitl-index prose snapshot|guard; the CLI adds id titles). On by default
+  // (the user's decision); known risk: in the second 0.26 A/B the blind judge failed 1 of 3 pairs (an appositive true
+  // but missing from its evidence). false → plan and design run as in 0.25
+  readerReview: true,
   // spec layer (design v3): spec-reviewer on plan close, business-language lint level, archive needs every task done
   // qualityLint: ISO 29148 / INCOSE requirement-quality warnings ("warn" | "off"); vagueTerms: null = built-in EN+VI list
   // (scripts/lib/speclint.mjs DEFAULT_VAGUE_TERMS) or an array that replaces it; vagueTermsExtra: terms added to it

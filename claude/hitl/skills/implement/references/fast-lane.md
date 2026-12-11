@@ -11,13 +11,13 @@ only through `hitl:test-author`, fresh test evidence before any claim.
 
 ## Steps
 
-1. **Skeleton** (only if task status is `todo`)
+1. **Skeleton** (task status `todo` or `skeleton`)
    - Invoke the `hitl:skeleton` skill with arguments `<T> --quick` (`<T> --quick --override` when `BY = human-override`)
      (Skill tool). It drafts stubs + test stubs, checks drift, and auto-approves with
      `hitl-index approve <T> --stage skeleton --by <BY>` instead of stopping at its gate.
    - If the Skill tool is unavailable: Read `${CLAUDE_PLUGIN_ROOT}/skills/skeleton/SKILL.md` and follow its steps 2–5,
-     then run the approve command above yourself.
-   - Print `_Fast_ skeleton auto-approved: n symbols, m test stubs`.
+     then run the approve command above yourself and print its `_Fast_` line (with the counts). Through the Skill tool,
+     the skill prints that line itself.
    - Status `skeleton` (stubs exist but not approved): just run the approve command.
    - Run every approve command alone (no chaining); the hook denies chained approve commands.
 2. **Tests** (task status `approved`)
@@ -31,9 +31,9 @@ only through `hitl:test-author`, fresh test evidence before any claim.
      gates that check how they are written.
 3. **Implement** — return to SKILL.md step 2 with `--all`: loop over all agent symbols; manual symbols still use the
    hand-off gate.
-4. **Finish** — fresh `hitl-index test --task <T> --json`, `status --sync-tags`, then
-   `_Next:_ /hitl:review <T>` (for low risk with verdict PASS the review auto-approves `done`; an override task always
-   goes to the human: every function is HUMAN-routed and `done` needs `/hitl:approve <T> done`).
+4. **Finish** — SKILL.md step 5 (a fresh run; a high-risk override task with a mutation command gets
+   `/hitl:test <T> mutate` before `_Next:_ /hitl:review <T>`). For low risk with verdict PASS the review auto-approves `done`; an override task always
+   goes to the human: every function is HUMAN-routed and `done` needs `/hitl:approve <T> done`.
 
 ## When to leave the fast lane
 

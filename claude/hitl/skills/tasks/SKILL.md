@@ -94,7 +94,7 @@ prio P0–P3, risk with reasons, 2–6 ACs `<KEY>-T<n>.AC<k>`, symbols with owne
    Meta line exactly: `- prio: P1 | risk: high (security, public-api) | impl: mixed | blocked-by: PWR-T11 | status: todo`
    (`blocked-by: none` when empty; a task of another change is named by its own id, e.g. `FEE-T2`; new tasks start `status: todo`; boxes `[ ]`).
    An amend task (amend-spec.md §4.4) adds `| amend: PWR-A1 | kind: switch` before `| status:` (task-changes.md §3).
-   Merged or released old behaviour (0.18): write the set with the patterns of
+   Merged or released old behaviour: write the set with the patterns of
    `${CLAUDE_PLUGIN_ROOT}/shared/formats/parallel-change.md` (schema or stored data, API, feature flag, event format):
    `| deploy: <n>` after `kind:`, a `**Temp**: <name> (data|api|event|flag|shim) — <what>` line per temporary item under
    the meta line of the task that adds it, `**Removes**: <name>, …` on the contract task that removes them; migrate tasks
@@ -105,9 +105,9 @@ prio P0–P3, risk with reasons, 2–6 ACs `<KEY>-T<n>.AC<k>`, symbols with owne
    (`NONE_RISK`: an automated test, or the human's override in the brief, never `!` on your own, `slicing-and-risk.md` §7;
    `OVERRIDE_NO_REASON`: ask the human for the reason, never invent it),
    bad ref form, unknown/removed scenario or requirement, unknown `<KEY>-D<n>`,
-   `TASK_KEY_MISMATCH`, `QUICK_KEY_TAKEN` → a fresh `next-id --quick <slug>` key in the header and the ids; 0.17:
+   `TASK_KEY_MISMATCH`, `QUICK_KEY_TAKEN` → a fresh `next-id --quick <slug>` key in the header and the ids;
    `TASK_KIND_BAD`, `AMEND_KEY_MISMATCH`, `TASK_DROPPED_*`, `SUPERSEDED_UNKNOWN`, `REMOVE_STILL_PRESENT`, `AMEND_ORDER`,
-   `AMEND_UNCOVERED` (0.18: also each caller of a changed symbol), `AMEND_TEMP_NO_REMOVAL`, `AMEND_CONTRACT_SAME_DEPLOY`,
+   `AMEND_UNCOVERED` (also each caller of a changed symbol), `AMEND_TEMP_NO_REMOVAL`, `AMEND_CONTRACT_SAME_DEPLOY`,
    task-changes.md §5) and re-run. `warnings` (`TEST_PLAN_NONE_RISK_OVERRIDE`) and `info` (`TEST_OVERRIDE_UNRECORDED`: a
    `!` row without its answered override) are not errors.
 3. Not quick: `hitl-index trace <change-id> --json`. Fix every `block` item (`REQ_UNKNOWN`, `SCN_UNKNOWN`,
@@ -140,7 +140,8 @@ up). A Y typed in chat is not an answer: reply `Answer Y under "Approve?" in <br
   <reason>`, `slicing-and-risk.md` §7) and its own `>` line. An override answered Y in an earlier round stays, marked.
 - `## Notes — change risk, order, prio, add/drop/merge tasks` and `>`;
 - `## Approve? (needs its own Y)` and `>`.
-Chat: at most 3 lines (`Round <n>: <N> tasks in <brief path>`, the command). END THE TURN.
+Chat: at most 3 lines (`Round <n>: <N> tasks in <brief path>`, the command). No summary, table or question in chat:
+the brief carries them, and the user reads it there. END THE TURN.
 
 ### Run on an answered brief (`/hitl:tasks <id|KEY>`, "tiếp", "xong")
 1. `hitl-index brief <id|KEY> --kind tasks --json` and `hitl-index tasks diff <id|KEY> --json`.

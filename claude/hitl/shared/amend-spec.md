@@ -1,4 +1,4 @@
-# Amend an approved spec or design (shared procedure, v5 — 0.18)
+# Amend an approved spec or design (shared procedure)
 
 Used by `/hitl:plan <change-id> amend [N-k]`, `/hitl:design <change-id> amend [N-k]` (and `_Needs spec:_` in a design
 brief, §3), `/hitl:sync` (option 4), `/hitl:review` (`amend F-n`) and `/hitl:implement` (spec change proposal, option
@@ -67,6 +67,8 @@ Impact: `hitl-index note apply --change <id> [N-k] --impact "<id>=<class>,…" -
 - Callers in the middle of a task (`/hitl:sync`, `/hitl:review amend F-n`, `/hitl:implement` option 1): run §1. Route
   `chat · gate` → this gate in their turn. Route `brief` → `amend start … --write`, append Round 1 (§4.1), print
   `_Next:_ answer <file>, then /hitl:plan <id> amend` and stop there (the finding stays open, the implement loop stops).
+  Route `chat · tasks-update` → print `_Next:_ /hitl:tasks <id> update <what>` and stop there the same way. Route
+  `chat · mini-change` → §6 (archived change), then stop the same way.
 
 ## 3. The amend brief: format
 
@@ -82,7 +84,7 @@ Notes as in `shared/interview.md` §4–§6. Header:
   every task with its status, locks, the per-state rule that applies, and the refs that touch it; the specs,
   decisions, ACs, symbols and locked tests the refs reach by the traceability links (AC refs, `**Why**`, `@dec`,
   locked tests and what they cover) — also tests a task of an archived change locked — and the open notes.
-- `### Reached through calls` (0.18, the dependency pass, inside `## Affected`): from every symbol the amendment changes
+- `### Reached through calls` (the dependency pass, inside `## Affected`): from every symbol the amendment changes
   or removes — `@dec` of a changed decision, a symbol ref, a symbol a `contract`-class AC's locked test covers, and the
   `modify`/`remove` rows of the amendment's own tasks once they exist — the callers over the code index call graph
   (index callers plus `@calls` tags; `--depth n` hops, default 1; at most 200 callers), each with how it was reached
@@ -114,7 +116,7 @@ amend tags:
    question `[D]`; one `[X]` per out-of-scope candidate; one `[K]` per half-done task. Part 2 **How** (`[D]` per hit
    decision: supersede or keep; contracts, data) starts in round 1 only for a pure design amendment, else once Part 1's
    questions are settled. ≤ 7 questions per round (interview.md §4 caps), every one with `_Rec:_`, the Notes block last.
-   **Merged or released** (0.18): once the transition answer is `merged` or `released` (round 1 when the description
+   **Merged or released**: once the transition answer is `merged` or `released` (round 1 when the description
    already says so, else the next round), three `[D]` questions, each with `_Rec:_` (`shared/formats/parallel-change.md`
    §4): who depends on the old form (consumers, stored data, other services; the callers of `### Reached through
    calls` and what the code cannot show), the deprecation window (a release count or a date, and who is told), and
@@ -176,14 +178,13 @@ In one run, in this order:
    to the ordered set, a `kind:`), new tasks (`hitl-index next-id <id>`, `amend:` + `kind:` meta, `blocked-by` in the
    kind order), `superseded:` lines on done tasks' ACs, then `hitl-index tasks drop <T> --reason "…" --amend <KEY>-A<n>`
    for each dropped task. The tasks header keeps `status: approved` (this Y approves the set; amend task sets never get
-   a tasks-brief round, so a change never has two open briefs that write tasks.md). After step 3:
-   `hitl-index tasks baseline <id>` records the re-approved set (the update hold of a later tasks brief round starts
-   from it).
+   a tasks-brief round, so a change never has two open briefs that write tasks.md).
 3. Validate: `hitl-index spec validate <id> --json`, `hitl-index tasks --check --json`, `hitl-index trace <id> --json`,
    `hitl-index amend check <id> --amend <KEY>-A<n> --json`. Fix every error and `block` item in the same run (max 3
    loops; an uncovered item → a task edit, or a `## Unchanged` line only when the human's answers said so). Its
    `INTENT_HISTORY` warnings (history wording in a docstring of the set's symbols) are fixed when the skeleton is
-   written; they never stop the approval.
+   written; they never stop the approval. Then `hitl-index tasks baseline <id>` records the re-approved set (the
+   update hold of a later tasks brief round starts from it).
 4. Record: `hitl-index note apply --change <id> --amend <KEY>-A<n> --impact "<the confirmed classes>" --json`. It marks
    the brief's `from:` notes applied, keeps done tasks (never reopened), and, when an in-progress task has locked work
    or a `rewrite:` row names another task's locked test, writes a `recheck` note (`reopen pending`).

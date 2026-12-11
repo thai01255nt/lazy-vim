@@ -47,7 +47,8 @@ Skip what `spec validate` already reports (structure, ids, keywords, and the war
    the deltas, the glossary delta and `.hitl/specs/GLOSSARY.md` (if present).
 2. Walk each lens. For each candidate, try to disprove it (is it answered elsewhere in the change?). Keep only findings
    with confidence ≥ 80. Max 10, most important first.
-3. Overlap (only with the `Overlap:` line): run it. For each candidate with `shared: true`, judge this change's
+3. Overlap (only with the `Overlap:` line): run it. For each candidate with `shared: true` and `linked: false` (parents are the owner check's job,
+   `shared/other-changes.md` §3), judge this change's
    ADDED/MODIFIED blocks against the candidate's `pack` **as one cluster** (all blocks together, not pair by pair). Fill
    for each block: Given (state), When (trigger), Then (outcome), the business entity. A finding needs a **witness**: one
    concrete Given/When/Then run, quoting both texts, where they disagree (same trigger, different outcome), chain (one

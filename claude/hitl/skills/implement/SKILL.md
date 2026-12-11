@@ -54,16 +54,16 @@ the PreToolUse hook lets `hitl-index approve <T> --stage skeleton|tests --by hum
 ## Step 1 — Load state and route
 
 Run `hitl-index status <T> --json` and `hitl-index tasks --json` (task risk, symbols, `impl`, blocked-by).
-If not initialized (exit 3): _Stop:_ `Run /hitl:setup first.` and stop.
-`tasks[T].wait` set (0.12: T's change holds a note from another change that is not archived yet, or not taken in) →
+If not initialized (exit 3): per conventions, stop.
+`tasks[T].wait` set (T's change holds a note from another change that is not archived yet, or not taken in) →
 _Stop:_ `<change> waits for <wait.for[].change> (<notes>)` or `_Take in:_ <wait.amend> first`, then `_Next:_` the status
 JSON `.next`. Stop: no implement, no approval (the hook denies the implementer's edits anyway; the order is the user's
 call — `/hitl:approve <change> dismiss N-k <reason>` ends a wait).
-`tasks[T].tasksHold` set (0.21, TASKS_NOT_APPROVED: T's task set is draft, or T is new or edited in an open tasks
+`tasks[T].tasksHold` set (TASKS_NOT_APPROVED: T's task set is draft, or T is new or edited in an open tasks
 brief update) → _Stop:_ `<T> is in a task set the human has not approved yet` and `_Next:_ <tasksHold.apply>`. No
 implement, no fast lane, no `--lane fast`, no `--feature` past it: the CLI refuses the skeleton and tests approvals and
 the context packs of such a task.
-`tasks[T].amendHold` set (0.17: an amend brief of T's change is open and touches T) → _Stop:_ `<T> waits for the amend
+`tasks[T].amendHold` set (an amend brief of T's change is open and touches T) → _Stop:_ `<T> waits for the amend
 brief <amendHold.amend> (<amendHold.file>, via <amendHold.via>)` and `_Next:_ <amendHold.apply>` (answer the brief,
 then approve it). No implement, no y/N override: building on a contract under discussion is the churn the brief
 prevents. Untouched tasks go on (`hitl-index status --json` `.next`).
@@ -104,20 +104,20 @@ callees only hits their sentinels.
 is still a stub → _Stop:_ `Run /hitl:test <T>: it writes the test support`; one in `tasks[T].supportChanged` (changed
 since the tests lock) → _Stop:_ `<symbol> changed since the tests lock: /hitl:approve <T> tests re-locks it`.
 If `symbol` was given, the list is just that symbol (short ref is fine if unambiguous; otherwise ask via a gate).
-**Remove rows** (0.17, `### Symbols` action `remove`; `status <T> --json` `tasks[T].removePending`): after every other
+**Remove rows** (`### Symbols` action `remove`; `status <T> --json` `tasks[T].removePending`): after every other
 symbol of the list is green, you (main thread) delete each listed symbol and its uses that the task's ACs name, re-index
 (`hitl-index index <file> --json`), run `hitl-index test --task <T> --json` and `hitl-index drift --task <T> --json`
 (a `DELETED_REFERENCED` item → a caller still uses it: stop and show it). Deleting is not writing a body; a remove row of
 an `@impl manual` symbol goes to the human like a manual function. The task is not finished while `removePending` lists
 one (`REMOVE_STILL_PRESENT` at done).
-**Temporary items** (0.18, merged or released amendments, `shared/formats/parallel-change.md`): a task with
+**Temporary items** (merged or released amendments, `shared/formats/parallel-change.md`): a task with
 `**Temp**: <name> (<type>) — <what>` lines adds those items (a dual write, a flag, a shim, an old API version kept) and
 keeps them working; a `contract` task with `**Removes**: <name>, …` deletes each named item and every use of it (code,
 config key, schema object through a migration file) the same way as a remove row. A task's `deploy: <n>` is the deploy
 group it ships in: never fold the work of a later group into this task (a drop of data, an API or an event format
 waits for its own deploy).
 
-Print it in the v2 style, then start the first item without asking (the `/hitl:implement` call is the go-ahead):
+Print it like this, then start the first item without asking (the `/hitl:implement` call is the go-ahead):
 ```
 PWR-T12 — 3 functions (risk high: security, public-api)
 1. [ ] UserService.createUser  — agent  — red   — src/services/userService.ts
@@ -135,8 +135,8 @@ Pacing:
 ### `@impl manual` → human writes it
 Follow `references/manual-handoff.md`. It ends at the GATE
 `_Yours:_ implement <ref> in <file>. Reply "done" (I'll run its tests) or "agent" to hand it to me (you flip @impl yourself).`
-On "done": `hitl-index index <file> --json`, then `hitl-index test --symbol <ref> --json`. Report red/green with the failing
-messages (if any), then continue with the next symbol.
+On the reply (`done`, `agent`, `skip` or a question): `references/manual-handoff.md` §4 (a red run asks again, a green
+one syncs the tags and continues with the next symbol).
 
 ### `@impl agent` → implementer subagent
 1. `hitl-index context <ref> --out .hitl/index/contracts/<T>.impl.md`
@@ -161,7 +161,8 @@ messages (if any), then continue with the next symbol.
      2. you implement it (flip @impl manual)   3. stop
      ```
      GATE, end turn. Option 1 → `shared/amend-spec.md` §1–§2 (route: wording only → `_Delta:_` preview + `_Impact:_`
-     block + `Apply? (Y/n/edit)`, then the approve command; else the amend brief: write it and stop the loop). The user only mentions a requirement change here → the note rule (`conventions.md`) instead.
+     block + `Apply? (Y/n/edit)`, then the approve command; route `brief` → the amend brief: write it and stop the loop;
+     the other routes: amend-spec.md §2 "Callers in the middle of a task"). The user only mentions a requirement change here → the note rule (`conventions.md`) instead.
      Never let the agent deviate from the contract, and never re-run it with a "work around it" hint.
    - `unreachable` (its tests enter through a task caller that is still a stub — `via`) → not a failure: print
      `_Skip:_ <ref> written, verified later through <via>` and go on (high risk: still the step-4 gate). The caller's turn
@@ -169,6 +170,7 @@ messages (if any), then continue with the next symbol.
    - `stuck` → _Stop:_ print the last failing output, iterations used, and the implementer's hypothesis.
      _Tip:_ systematic debugging: reproduce with the single failing test, read the full error, check the TODO step it maps to.
      Offer: `1. I retry with your hint  2. you implement it (flip @impl manual)  3. revisit the skeleton`. GATE, end turn.
+     One hinted retry per symbol: stuck again after it → the same _Stop:_ without option 1.
    - `green` → go to step 4 (do not trust it yet).
 
 ## Step 4 — Verify (fresh evidence) and report
@@ -184,8 +186,8 @@ After each symbol (low risk: after the batch, plus once per symbol in the summar
    Steps: 1 normalize ✅ · 2 reject duplicate ✅ · 3 hash+save ✅   (from the `// n.` step comments)
    _Reuse:_ PasswordHasher.hash (src/security/hasher.ts)              (only if the implementer reported reuse)
    ```
-   Show the new body (or its diff) compactly so the human can glance at it — the v2 "show code" step.
-5. High risk: GATE `Function done. Continue? (Y/n/<symbol>)`. End turn.
+   Show the new body (or its diff) compactly so the human can glance at it.
+5. High risk: GATE `<symbol> green. Continue? (Y/n/<symbol>)` (after a `_Skip:_`: `<symbol> written, not tested yet.`). End turn.
    - Y → next symbol in the list. `<symbol>` → that one. n → stop with the `_Next:_` line.
 
 Red after a `green` claim → treat as `stuck` (print both claims and evidence; never paper over it).
@@ -194,7 +196,7 @@ Red after a `green` claim → treat as `stuck` (print both claims and evidence; 
 
 When every task symbol is green in a fresh run **in this turn**: `✅ PWR-T12: all functions green (n tests)` and
 `_Next:_ /hitl:review <T>`. A high-risk task with a mutation command configured (`hitl.config.json`
-`commands.mutation`) needs mutation testing before its review passes (`mutationRequired: "high"`, default since 0.16):
+`commands.mutation`) needs mutation testing before its review passes (`mutationRequired: "high"`, the default):
 `_Next:_ /hitl:test <T> mutate`, then `/hitl:review <T>`.
 Otherwise list what is left (`manual pending`, `red`, `stuck`) and the next command. Never say "done" without the run.
 

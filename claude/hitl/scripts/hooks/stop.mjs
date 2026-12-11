@@ -1,6 +1,7 @@
 // Stop / SubagentStop hook (design §D.7): mechanical verification-before-completion.
 // Blocks finishing (max 2 times per streak) when agent-implemented symbols touched this session
-// have no fresh passing tests (computed status wip|red).
+// have no fresh passing tests (computed status wip|red), unless the tests can only reach the symbol through a task
+// caller that is still a stub (unreachableVia in lib/status.mjs).
 import { run, role, projectRootOrExit, silent, emit, api, optionalLib, readSession, updateSession, shortName } from "./common.mjs";
 
 const MAX_BLOCKS = 2;
@@ -56,6 +57,9 @@ async function main(input) {
       const st = await statusLib.computeStatuses(index, lock, state, config, tasks);
       const per = (st && (st.symbols || st)) || {};
       offenders = candidates.filter((S) => per[S.id] && ["wip", "red"].includes(per[S.id].status));
+      // 0.26: written before its caller (implement step 3 "unreachable"): its tests reach it only through a task caller
+      // that is still a stub, so no fresh pass is possible yet; the caller's turn verifies it (implement step 5).
+      if (typeof statusLib.unreachableVia === "function") offenders = offenders.filter((S) => !statusLib.unreachableVia(index, state, S.id));
     }
   }
 

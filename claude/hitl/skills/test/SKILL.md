@@ -35,8 +35,8 @@ with `--by human-override`. Never add it yourself.
 ## Preconditions
 
 `hitl-index status <T> --json` and `hitl-index tasks --json`:
-- not initialized → _Stop:_ `Run /hitl:setup first.`
-- `tasks[T].tasksHold` set (0.21, TASKS_NOT_APPROVED: the task set is not approved) → _Stop:_ `<T> is in a task set the
+- not initialized → per conventions, stop.
+- `tasks[T].tasksHold` set (TASKS_NOT_APPROVED: the task set is not approved) → _Stop:_ `<T> is in a task set the
   human has not approved yet.` `_Next:_ <tasksHold.apply>` (the CLI refuses its contract pack and its tests lock too).
 - task status `todo` → _Stop:_ `Run /hitl:skeleton <T> first`; `skeleton` (not approved) → _Stop:_ `Run /hitl:approve <T> first` (low risk, either status: `/hitl:implement <T>` runs the fast lane).
 - `fill` when tests are already locked → ask: GATE `Tests for <T> are locked. 1. add tests for new ACs only 2. run them (run) 3. cancel`.
@@ -47,7 +47,7 @@ with `--by human-override`. Never add it yourself.
   `fail` against the current code (pass → bounce: it does not show the new behaviour); an unchanged one may pass.
   Lock as in step 5 (the CLI refuses a rewritten test that passes, and any other locked test that changed).
   `reopen.stage: skeleton` → _Stop:_ `Run /hitl:skeleton <T> first (its skeleton is reopened).`
-- a task with `rewrite:` test-plan rows (0.17, an amend task): the contract pack's `## Taken over` lists the locked
+- a task with `rewrite:` test-plan rows (an amend task): the contract pack's `## Taken over` lists the locked
   tests of another task it took over. In step 2 add to the prompt: `Taken over: rewrite these tests to the AC of their
   rewrite: row (@ac <that AC>), or delete one when that AC says the old behaviour is gone.` A test not yet taken over
   (still locked by its old task) → _Stop:_ `<test> is still locked by <T-old>: the human types /hitl:approve <change> reopen`.
@@ -128,13 +128,11 @@ Stale results (body changed since the run) are not evidence; say so.
 ## Mode `mutate`
 
 1. `hitl-index mutate --task <T> --json`.
-   `{configured:false}` → `_Tip:_` print how to configure it and stop:
-   - TS/JS: Stryker (`npm i -D @stryker-mutator/core`), then
-     `hitl-index init --set commands.mutation.ts="npx stryker run --mutate {mutate} --reporters json,clear-text"`
-     (`{mutate}` = changed function ranges; the `json` reporter writes the `reports/mutation/mutation.json` the CLI reads).
-   - Python: mutmut 3 (`pip install mutmut`), then `hitl-index init --set commands.mutation.py="mutmut run"`.
+   `{configured:false}` → `_Tip:_` print its `hint` lines (the `init --set commands.mutation.<lang>` command per
+   language; Stryker's `{mutate}` = changed function ranges, its `json` reporter writes the
+   `reports/mutation/mutation.json` the CLI reads) and stop.
    Mutation is required for high-risk tasks once a mutation command is configured (`mutationRequired: "high"`, the
-   default since 0.16; `true` = every task, `false` = never). With Stryker, set `disableBail: true` and
+   default; `true` = every task, `false` = never). With Stryker, set `disableBail: true` and
    `coverageAnalysis: "perTest"` so `mutate` records which tests kill which mutants (`kills`, used by
    `hitl-index tests audit`).
 2. Print per symbol: score, survivors (location + mutated operator).

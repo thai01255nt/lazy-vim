@@ -467,6 +467,27 @@ export function validateChange({ change: ch, living, others = [], config = {}, k
 
 const LEVEL_ORDER = { error: 0, warn: 1, info: 2 };
 const sortItems = (items) => items.sort((a, b) => LEVEL_ORDER[a.level] - LEVEL_ORDER[b.level] || String(a.file).localeCompare(String(b.file)) || (a.line ?? 0) - (b.line ?? 0) || a.code.localeCompare(b.code));
+/**
+ * tallyChange(ch) -> what a change's documents hold, counted from the parsers (0.26: the `✅ recorded: <counts>` chat
+ * line of /hitl:plan and /hitl:design prints these instead of a hand count). Spec deltas: requirements, scenarios (of
+ * those requirements), rules and flows that are ADDED or MODIFIED, plus REMOVED blocks; glossary delta terms ADDED or
+ * MODIFIED; design.md decision rows that are not superseded.
+ */
+export function tallyChange(ch) {
+  const live = ch.deltas.flatMap((d) => d.blocks).filter((b) => b.op !== "REMOVED");
+  const of = (kind) => live.filter((b) => b.kind === kind);
+  return {
+    change: ch.id,
+    requirements: of("requirement").length,
+    scenarios: of("requirement").reduce((n, b) => n + (b.scenarios?.length || 0), 0),
+    rules: of("rule").length,
+    flows: of("flow").length,
+    removed: ch.deltas.flatMap((d) => d.blocks).filter((b) => b.op === "REMOVED").length,
+    terms: (ch.glossaryDelta?.terms || []).filter((t) => t.op !== "REMOVED").length,
+    decisions: (ch.design?.decisions || []).filter((d) => d.status !== "superseded").length,
+  };
+}
+
 export const countItems = (items) => ({ error: items.filter((i) => i.level === "error").length, warn: items.filter((i) => i.level === "warn").length, info: items.filter((i) => i.level === "info").length });
 
 /** Merge new entries into <change>/.base.json; existing entries are never overwritten. Returns ids written. */
@@ -489,7 +510,7 @@ export async function validate(root, config, { change = null, livingOnly = false
   const living = await readLiving(root);
   const keys = (await (await import("./keys.mjs")).readKeyRegistry(root)).byKey;
   const active = await readActiveChanges(root);
-  const items = []; const targets = []; const summary = [];
+  const items = []; const targets = []; const summary = []; const tally = [];
   if (change) {
     const ch = active.find((c) => c.id === change);
     if (!ch) throw Object.assign(new Error(`no active change ${change} in ${CHANGES_REL}/`), { code: 1 });
@@ -501,12 +522,12 @@ export async function validate(root, config, { change = null, livingOnly = false
       const others = active.filter((o) => o !== ch);
       const r = validateChange({ change: ch, living, others, config, keys });
       if (record) await recordBase(root, ch, r.baseMissing);
-      items.push(...r.items); targets.push(r.target); summary.push(...r.summary);
+      items.push(...r.items); targets.push(r.target); summary.push(...r.summary); tally.push(tallyChange(ch));
     }
   }
   sortItems(items);
   const counts = countItems(items);
-  return { schema: "hitl.spec-validate/1", ok: counts.error === 0, targets, counts, items, summary };
+  return { schema: "hitl.spec-validate/1", ok: counts.error === 0, targets, counts, items, summary, tally };
 }
 
 // ---------------------------------------------------------------- conflicts (§6.3)

@@ -144,15 +144,17 @@ Not initialized → per conventions (`/hitl:setup`), stop.
      that fits this change. The `_Assumed:_` lines are where Claude's assumptions show; nothing else is pre-filled.
    - The round ends with the template's Notes block (`### Notes — anything the questions missed, or a change to an
      earlier answer` + an empty `>` line).
-5. Chat (one or two lines):
-   `Brief ready: .hitl/changes/<id>/plan-brief.md — answer in the file, then run /hitl:plan <id>` END THE TURN.
+5. Reader review, only when `hitl-index change --json` (§2) showed `readerReview: true`:
+   `${CLAUDE_PLUGIN_ROOT}/shared/reader-review.md`. Then chat: the output of `hitl-index chat plan <id>`, verbatim and
+   nothing else (`Brief ready: .hitl/changes/<id>/plan-brief.md — answer in the file, then run /hitl:plan <id>`). END THE TURN.
 
 ## 4. Later runs: read the answers, record, next round
 `/hitl:plan <id>` (also via `/hitl:go` or `/hitl:flow`), or "continue", "next", "xong" in the same conversation.
 1. Load (§2) and the technique (§3.2, once per conversation). No `plan-brief.md` (a change started before 0.14) →
    write it now from the current state: `## Description` = the proposal's Why and What changes (one line
    `(from the proposal)` first), `## Round 1` = the current open frontier (open questions, coverage gaps, hotspots) in
-   the round format of later rounds (recommendations, accept-all line); chat `Brief ready: …` and END THE TURN.
+   the round format of later rounds (recommendations, accept-all line); chat `hitl-index chat plan <id>` verbatim
+   (`Brief ready: …`) and END THE TURN.
 2. Text after the id: a question → a chat answer only; text that is only a question changes nothing and ends the turn
    (`conventions.md` "Chat while a brief is open"). A statement (new information) → write it into the Notes of the
    open round (a new `>` line; the Close section's Notes when the header says `status: closing`), never into
@@ -204,8 +206,11 @@ Not initialized → per conventions (`/hitl:setup`), stop.
 8. Else **append `## Round <n+1>`** (interview.md §4): heading with the coverage line and `_Hot_`, the accept-all line,
    ≤ 7 questions, every one with `_Rec:_` (Discussion Mode when there are real business alternatives; prose per
    `conventions.md` § Readable prose), and the Notes block last.
-   Update the header (`round`, `updated`). Chat ≤ 3 lines: `✅ recorded: <counts>` and
-   `Round <n+1>: <k> questions in .hitl/changes/<id>/plan-brief.md (_Hot_ <m>)`. END THE TURN.
+   Update the header (`round`, `updated`), then the reader review when `readerReview: true` (`shared/reader-review.md`).
+   Chat: the output of `hitl-index chat plan <id>`, run after the last write, verbatim and nothing else: `✅ recorded:
+   <counts>` (`<counts>` = the `_Counts:_` line of `hitl-index spec validate <id>`; never a count of your own) and
+   `Round <n+1>: <k> questions in .hitl/changes/<id>/plan-brief.md (_Hot_ <m>)`. No summary of what you recorded: the
+   brief already shows it (marks, `_Disc:_`, the new questions), and the user reads it there. END THE TURN.
 
 ## 5. Close (in the brief)
 When the frontier is empty or the user answered `done` (unanswered questions → proposal `## Open questions` with
@@ -242,7 +247,8 @@ keeping the name needs no action):
    ```
    Design skipped → `— then /hitl:tasks`. **Stop rule** (elicitation.md §4): any `COVERAGE_GAP` or `REQ_UNCLEAR` →
    the gap list instead of the summary's last line, and the question `### Close with gaps? (round · deep <ID> · force)`.
-   Chat: `.hitl/changes/<id>/plan-brief.md: ready to approve — answer the Close section, then /hitl:plan <id>`.
+   Reader review when `readerReview: true` (`shared/reader-review.md`), then chat `hitl-index chat plan <id>` verbatim:
+   `.hitl/changes/<id>/plan-brief.md: ready to approve — answer the Close section, then /hitl:plan <id>`.
    END THE TURN.
 
 ## 6. Approve (next run, header `status: closing`)

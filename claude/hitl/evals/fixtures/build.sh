@@ -19,6 +19,10 @@
 #         churn-recheck = churn-noted, amended (FEE-R1.S2 THEN 12) and applied → recheck N-2 waits for reopen
 #         churn-waiting = churn + active change feat-report created `--before feat-fee`: feat-fee holds the order note
 #                   N-1 (source: feat-report), so every task approval of feat-fee waits until feat-report is archived (0.12)
+#         churn-impl = churn + FEE-T2 (Record a receipt, high risk) mid-implementation (0.26, an implement status
+#                   report): skeleton approved and tests locked; callee buildReceipt and caller settleAndRecord are
+#                   both stubs and every FEE-T2 test enters through settleAndRecord, so /hitl:implement FEE-T2 writes
+#                   buildReceipt first and its tests still error at the settleAndRecord stub
 #         churn-overlap = churn + two unlinked active changes on the same code (0.13.1, /hitl:overlap): feat-waive (premium
 #                   customers settle without the fee: contradicts FEE-R1) and feat-report (the monthly report shows the fee
 #                   of each settlement), both with a task on settle in src/settle.ts
@@ -30,7 +34,8 @@ kind="$1"; dest="$2"
 CLI() { node "$H/scripts/hitl-index.mjs" "$@"; }
 rm -rf "$dest"; mkdir -p "$dest"
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
-gitc() { git -C "$dest" init -q; git -C "$dest" add -A; git -C "$dest" -c user.email=e@x -c user.name=eval commit -qm fixture; }
+# HITL_FIXTURE_SET="k=v k2=v2": config keys set with `hitl-index init --set` before the fixture commit (a case's "set")
+gitc() { for kv in ${HITL_FIXTURE_SET:-}; do (cd "$dest" && CLI init --set "$kv" --json >/dev/null); done; git -C "$dest" init -q; git -C "$dest" add -A; git -C "$dest" -c user.email=e@x -c user.name=eval commit -qm fixture; }
 
 case "$kind" in
   spec|plan|design|tasks|flow|plan-answered|design-answered|tasks-quick-answered)
@@ -72,7 +77,7 @@ case "$kind" in
     CLI index >/dev/null; CLI test --task QT-T1 --json >/dev/null
     rm -rf variants
     gitc ;;
-  churn|churn-noted|churn-recheck|churn-waiting|churn-overlap)
+  churn|churn-noted|churn-recheck|churn-waiting|churn-overlap|churn-impl)
     cp -R "$HERE/churn-app/." "$dest/"
     mkdir -p "$dest/.hitl/docs"; cp "$HERE"/docs/*.md "$dest/.hitl/docs/"
     cd "$dest"
@@ -115,6 +120,16 @@ case "$kind" in
       ov_change feat-report REP "Monthly settlement report" reporting \
         "When a month ends, the system SHALL list every settlement of that month with the settlement fee it paid." \
         "a settlement of 10 in May" "the May report is made" "it shows a fee of 1"
+    elif [ "$kind" = churn-impl ]; then
+      cp -R "$HERE/churn-impl/." .
+      printf '%s\n' '' '### Symbols' \
+        '1. [ ] `buildReceipt` | new | `src/receipt.ts` | impl: agent | the receipt of one settlement' \
+        '2. [ ] `settleAndRecord` | new | `src/receipt.ts` | impl: agent | settle and append the receipt' >> .hitl/changes/feat-fee/tasks.md
+      CLI index --all >/dev/null
+      HITL_E2E=1 CLI approve FEE-T2 --stage skeleton --by human >/dev/null
+      CLI test --task FEE-T2 --json >/dev/null || true
+      HITL_E2E=1 CLI approve FEE-T2 --stage tests --by human >/dev/null
+      CLI status --sync-tags >/dev/null
     elif [ "$kind" != churn ]; then
       CLI note add --change feat-fee --kind spec --refs FEE-R1.S2 --text "The settlement fee is 2, not 1. Finance changed it on 2026-11-04." \
         --from "user, during /hitl:implement FEE-T2" >/dev/null

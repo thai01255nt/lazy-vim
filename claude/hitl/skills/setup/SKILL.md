@@ -25,6 +25,7 @@ Arguments: `$ARGUMENTS` (`--reconfigure` = re-show and edit the detected command
    differences: its table and `warnings` become option 4 of the gate in step 5 (no gate of its own), and its `M`
    replies are typed with `4` instead: `4` (migrate with these names), `4 1 accounts ACC` (rename row 1), `4 skip`.
    Skip its rename gate: crude migrated titles are polished later by `/hitl:plan` (mention it in one line).
+   Migrated folders still carry pre-0.13 ids (its step 4): then step 8's `_Next:_` is `/hitl:migrate` first.
 3. `hitl-index init --json`. It is idempotent: creates missing dirs, config and `.gitignore`, never overwrites md files.
    Output: `{created:[…], config:{…}, detected:{ts:{runner,confidence}, py:{runner,confidence}}}`.
    - Exit ≠ 0 → print ❌ with stderr and stop.
@@ -78,7 +79,7 @@ Reply e.g. "Y", "2 test.py = …", "1 3", "1 4".
    - Any of `.hitl/docs/BUSINESS-CONTEXT.md`, `ARCHITECTURE.md`, `PATTERNS-CONVENTIONS.md` missing or still template → `/hitl:overview`
    - Else → `/hitl:go <describe the work>`
    - Always add one line: `_Info:_ Commit: hitl.config.json, docs/, specs/, changes/, archive/, tasks/,
-     index/skeleton.lock.json, <provider>.map.json (linear|jira|github), reviews/<T>.review.md, reviews/<T>/decisions.json · Ignored
+     index/skeleton.lock.json, index/id-map.json (after /hitl:migrate), <provider>.map.json (linear|jira|github), reviews/<T>.review.md, reviews/<T>/decisions.json · Ignored
      (.hitl/.gitignore): the rest of index/ and reviews/<T>/, .inbox/, .scout.json, .spec-review.json.` (`init --json` `gitignore.added` non-empty → also
      `_Wrote:_ .hitl/.gitignore (+<n> lines)`.)
    - Run `git ls-files -ci --exclude-standard .hitl` (ignore failure / not a repo). Lists files →

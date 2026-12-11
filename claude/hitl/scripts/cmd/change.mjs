@@ -16,7 +16,8 @@ export async function run(argv, ctx) {
   const changes = [];
   const activeNotes = await readActiveNotes(ctx.root).catch(() => []);
   for (const e of entries) changes.push(await changeInfo(ctx.root, ctx.config, await readChange(ctx.root, e), { activeNotes }));
-  const out = { schema: "hitl.change/1", changes };
+  // 0.26: the reader-review switch, so /hitl:plan and /hitl:design know it from the call they already make
+  const out = { schema: "hitl.change/1", readerReview: ctx.config?.readerReview === true, changes };
   if (ctx.json) { console.log(JSON.stringify(out, null, 2)); return 0; }
   if (!changes.length) { console.log("no changes yet (.hitl/changes/) — start new work with /hitl:go <describe the work>"); return 0; }
   console.log("| change | phase | proposal | design | tasks | next |\n|---|---|---|---|---|---|");

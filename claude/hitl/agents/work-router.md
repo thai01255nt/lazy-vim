@@ -49,7 +49,7 @@ Budget: ≤ 12 reads or commands. Stop as soon as one route clearly fits.
 5. `plan` — anything else: a new feature, a behaviour change a BA cares about, several functions, a new concept.
 **Doubt**: a condition you are not sure holds does not hold, so the work falls to a later, heavier route (tdd → quick →
 plan). tdd and quick never compete: tdd needs a reproducer, quick has none. The CLI applies the same rule to your
-signals: `quick` with `bug-repro` → `tdd`; `tdd` with `security`/`concurrency`/`data` or `functions` > 2 → `plan`;
+signals: `quick` with `bug-repro` and `functions` ≤ 2 → `tdd`; `tdd` with `security`/`concurrency`/`data` or `functions` > 2 → `plan`;
 `quick` with any risk tag or `business-rule` → `plan`.
 
 ## Signals (`"<tag>: <evidence in a few words>"`; list a tag only when it holds, never `"<tag>: no"`)

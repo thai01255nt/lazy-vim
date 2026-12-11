@@ -99,7 +99,9 @@ again before writing the next round.
    `security`, `concurrency` or `data`, the test-seams question's `_Rec:_` says that `/hitl:tasks` refuses `none:` and
    `manual:` on such tasks (`TEST_PLAN_NONE_RISK`; only the human's `none!:`/`manual!:` passes), and its heading ends
    `(needs its own Y)`. This holds in every round that asks about the test strategy.
-5. Chat: `Design brief ready: .hitl/changes/<id>/design-brief.md — answer, then /hitl:design <id>`. END THE TURN.
+5. Reader review, only when `hitl-index change <id> --json` (§1) showed `readerReview: true`:
+   `${CLAUDE_PLUGIN_ROOT}/shared/reader-review.md`. Then chat: the output of `hitl-index chat design <id>`, verbatim
+   and nothing else (`Design brief ready: .hitl/changes/<id>/design-brief.md — answer, then /hitl:design <id>`). END THE TURN.
 
 ## 4. Later runs: read the answers, record, next round `[D]`
 1. Text after the id: a question → a chat answer only, the brief unchanged (`conventions.md` "Chat while a brief is
@@ -145,13 +147,19 @@ again before writing the next round.
    Discussion Mode when several approaches are valid; Suggestion Mode for clear best practice. Frontier empty, or the
    developer answered `done` (unanswered questions → design `## Open questions` with their recommendation) → §5.
 5. Else append `## Round <n+1> — D: <KEY>-D1…<KEY>-D<k> settled · open: <n>` with the accept-all line, ≤ 7
-   questions, each with `_Rec:_`, and the Notes block last. Update the header. Chat ≤ 3 lines: `✅ recorded: <counts>` and
-   `Round <n+1>: <k> questions in .hitl/changes/<id>/design-brief.md`. END THE TURN.
+   questions, each with `_Rec:_`, and the Notes block last. Update the header, then the reader review when
+   `readerReview: true` (`shared/reader-review.md`). Chat: the output of `hitl-index chat design <id>`, run after
+   the last write, verbatim and nothing else: `✅ recorded: <counts>` (`<counts>` = the `_Counts:_` line of
+   `hitl-index spec validate <id>`; never a count of your own) and
+   `Round <n+1>: <k> questions in .hitl/changes/<id>/design-brief.md`. No summary of what you recorded: the
+   brief already shows it (marks, `_Disc:_`, the new questions), and the user reads it there. END THE TURN.
 
 ## 5. Close (in the brief)
 1. `hitl-index spec validate <id> --json` (it also checks the D table, `serves` refs and contracts). Fix every error
    (`DESIGN_SERVES_UNKNOWN`, `DESIGN_DEC_STATUS`, `CONTRACT_MISSING`, …) yourself, max 3 loops, and the standards
-   warnings (`DESIGN_DEC_INCOMPLETE`, `DESIGN_DEC_SUPERSEDE_UNKNOWN`, `CONTRACT_PARSE|VERSION|STRUCTURE`, `SM_*`).
+   warnings (`DESIGN_DEC_INCOMPLETE`, `DESIGN_DEC_SUPERSEDE_UNKNOWN`, `CONTRACT_PARSE|VERSION|STRUCTURE`, `SM_*`,
+   `DESIGN_DEC_DETAIL_UNKNOWN`: a `### <id>` detail block with no row in the decision table → add the missing row; a
+   `###` heading under `## Decisions` that is not a decision id → correct it to `### <KEY>-D<n> <title>`).
    No `proposed` decision is left at close: each is accepted or rejected.
 2. Coverage: every ADDED/MODIFIED `must` requirement has an accepted D that serves it, or is trivially covered
    (say which in one line). The trace reports `REQ_NO_DEC` later; fix it now (a missing decision → one more round).
@@ -181,7 +189,8 @@ again before writing the next round.
 
    >
    ```
-   Chat: `.hitl/changes/<id>/design-brief.md: ready to approve — answer the Close section, then /hitl:design <id>`.
+   Reader review when `readerReview: true` (`shared/reader-review.md`), then chat `hitl-index chat design <id>`
+   verbatim: `.hitl/changes/<id>/design-brief.md: ready to approve — answer the Close section, then /hitl:design <id>`.
    END THE TURN.
 
 ## 6. Approve (next run, header `status: closing`)
@@ -189,8 +198,8 @@ Read `.close.items` and `.close.notes` of `hitl-index brief <id> --kind design -
 of interview.md §9 (pending Close Notes → each `### O<n>` overlap answer, other-changes.md §4 → the last question).
 Design's own steps: `Y` → design `status: approved`, `updated:` today; brief `→ approved <date>` and header
 `status: done`; print `✅ Design approved.` and `_Next:_ /hitl:tasks <id>`. `n` + text → `→ continued in Round <n>`,
-header `status: open`, process the text (§4.2–4.3) and append the next round. A bare `n` → `_Disc:_ What should change?`
-under it, header stays `closing`, END THE TURN. Empty → `<path>: waits for your answer`, END THE TURN.
+header `status: open`, process the text (§4.2–4.3) and append the next round. A bare `n` and an empty answer:
+interview.md §9.
 
 ## 7. Amend (`<change-id> amend [N-k]`)
 A change to the approved design (or spec) of an active change: `${CLAUDE_PLUGIN_ROOT}/shared/amend-spec.md` (route, chat
