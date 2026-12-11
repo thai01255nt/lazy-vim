@@ -63,19 +63,57 @@ vim.g.lazyvim_cmp = "nvim-cmp"
 
 -- WSL: the auto-detected provider is xsel over WSLg, and `xsel -o -b` can hang forever, which freezes nvim on any
 -- read of the + register. Copy with OSC 52 (the terminal), paste from the Windows clipboard via powershell (UTF-8).
+-- Over SSH (e.g. Termux, then tmux attach) OSC 52 puts a yank on the remote device's clipboard, not on Windows', so
+-- reading the Windows clipboard would paste stale text: there, paste returns the last text this nvim copied.
 if vim.fn.has("wsl") == 1 then
   local osc52 = require("vim.ui.clipboard.osc52")
-  local paste = {
+  local powershell = {
     "powershell.exe",
     "-NoProfile",
     "-NonInteractive",
     "-Command",
     '[Console]::OutputEncoding=[Text.Encoding]::UTF8; [Console]::Out.Write($(Get-Clipboard -Raw).tostring().replace("`r", ""))',
   }
+  local last = { ["+"] = { "" }, ["*"] = { "" } }
+
+  -- True when the terminal in use came in over SSH: inside tmux, the client that last used this session (one tmux
+  -- server can have a local and an SSH client attached at once); outside tmux, nvim's own environment.
+  local function over_ssh()
+    if not vim.env.TMUX then
+      return vim.env.SSH_CONNECTION ~= nil
+    end
+    local pid = vim.trim(vim.fn.system({ "tmux", "display-message", "-p", "#{client_pid}" }))
+    local f = pid:match("^%d+$") and io.open("/proc/" .. pid .. "/environ", "rb")
+    if not f then
+      return false
+    end
+    local env = "\0" .. f:read("*a")
+    f:close()
+    return env:find("\0SSH_CONNECTION=", 1, true) ~= nil
+  end
+
+  local function copy(reg)
+    local send = osc52.copy(reg)
+    return function(lines, regtype)
+      last[reg] = lines
+      send(lines, regtype)
+    end
+  end
+
+  -- Returns lines only; the provider restores the register type when they match its own copy cache.
+  local function paste(reg)
+    return function()
+      if over_ssh() then
+        return last[reg]
+      end
+      return vim.fn.systemlist(powershell, { "" }, 1)
+    end
+  end
+
   vim.g.clipboard = {
     name = "wsl-osc52-powershell",
-    copy = { ["+"] = osc52.copy("+"), ["*"] = osc52.copy("*") },
-    paste = { ["+"] = paste, ["*"] = paste },
+    copy = { ["+"] = copy("+"), ["*"] = copy("*") },
+    paste = { ["+"] = paste("+"), ["*"] = paste("*") },
     cache_enabled = 0,
   }
 end
