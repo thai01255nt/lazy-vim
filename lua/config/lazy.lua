@@ -2,7 +2,19 @@ local lazypath = vim.fn.stdpath("data") .. "/lazy/lazy.nvim"
 if not (vim.uv or vim.loop).fs_stat(lazypath) then
   local lazyrepo = "https://github.com/folke/lazy.nvim.git"
   local out = vim.fn.system({ "git", "clone", "--filter=blob:none", "--branch=stable", lazyrepo, lazypath })
+  -- Supply-chain guard: check out the lazy.nvim commit pinned in lazy-lock.json
+  -- instead of the latest stable tag.
+  if vim.v.shell_error == 0 then
+    local ok, lock = pcall(function()
+      return vim.json.decode(table.concat(vim.fn.readfile(vim.fn.stdpath("config") .. "/lazy-lock.json"), "\n"))
+    end)
+    local commit = ok and type(lock) == "table" and lock["lazy.nvim"] and lock["lazy.nvim"].commit
+    if commit then
+      out = vim.fn.system({ "git", "-C", lazypath, "checkout", "--quiet", commit })
+    end
+  end
   if vim.v.shell_error ~= 0 then
+    vim.fn.delete(lazypath, "rf")
     vim.api.nvim_echo({
       { "Failed to clone lazy.nvim:\n", "ErrorMsg" },
       { out, "WarningMsg" },

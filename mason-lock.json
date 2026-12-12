@@ -1,0 +1,23 @@
+{
+  "black": { "version": "26.3.1", "source": "pkg:pypi/black@26.3.1", "sha256": null, "unstable": "pypi: the venv is tied to the local Python interpreter (pyvenv.cfg, venv/bin/python, its bundled pip) and pip resolves dependencies at install time; back-to-back reinstall with the same interpreter is identical, with another interpreter it is not" },
+  "codelldb": { "version": "v1.12.1", "source": "pkg:github/vadimcn/vscode-lldb@v1.12.1", "sha256": "3bdbd130bcbd59cc81a0f7b832db398ffd872c7dd31ffafe5b6754bf32b3e9e4" },
+  "debugpy": { "version": "1.8.20", "source": "pkg:pypi/debugpy@1.8.20", "sha256": null, "unstable": "pypi: the venv is tied to the local Python interpreter (pyvenv.cfg, venv/bin/python, its bundled pip) and pip resolves dependencies at install time; back-to-back reinstall with the same interpreter is identical, with another interpreter it is not" },
+  "eslint-lsp": { "version": "4.10.0", "source": "pkg:npm/vscode-langservers-extracted@4.10.0", "sha256": null, "unstable": "npm: transitive dependencies are resolved at install time (a same-version reinstall produced a different node_modules tree)" },
+  "google-java-format": { "version": "v1.35.0", "source": "pkg:github/google/google-java-format@v1.35.0", "sha256": "b935844b3de2c556a4a075075df6853fa59cbefe7547404d996b6420e440da3c" },
+  "gopls": { "version": "v0.21.1", "source": "pkg:golang/golang.org/x/tools/gopls@v0.21.1", "sha256": null, "unstable": "golang: compiled locally by `go install`; back-to-back rebuild is identical, but the binary changes with the local Go toolchain (the March build differed); Go verifies module sources against sum.golang.org" },
+  "java-debug-adapter": { "version": "0.58.2", "source": "pkg:openvsx/vscjava/vscode-java-debug@0.58.2", "sha256": "a0ce883c9c386ade3651c72496999d8e45349ced27863add93f81c7f946098c3" },
+  "java-test": { "version": "0.44.0", "source": "pkg:openvsx/vscjava/vscode-java-test@0.44.0", "sha256": "f16a9842eae9a8c07091c3368245f524b9348dea462284dc2a82145960aa060e" },
+  "jdtls": { "version": "v1.57.0", "source": "pkg:generic/eclipse/eclipse.jdt.ls@v1.57.0", "sha256": null, "unstable": "generic: lombok.jar is downloaded from an unversioned URL (always the latest), and the current registry cannot reinstall v1.57.0 (its URL template hardcodes the build timestamp of its own latest version)" },
+  "js-debug-adapter": { "version": "v1.112.0", "source": "pkg:github/microsoft/vscode-js-debug@v1.112.0", "sha256": "0726bde74b677aa91074c89d2e423083d5f31491274fed5b3fd14d17a7cdb411" },
+  "json-lsp": { "version": "4.10.0", "source": "pkg:npm/vscode-langservers-extracted@4.10.0", "sha256": null, "unstable": "npm: transitive dependencies are resolved at install time (a same-version reinstall produced a different node_modules tree)" },
+  "lua-language-server": { "version": "3.17.1", "source": "pkg:github/luals/lua-language-server@3.17.1", "sha256": "0e9bb917ed1d26f4968058d15f682c1e9166fc0647356aa307154a9cef0d85b9" },
+  "marksman": { "version": "2026-02-08", "source": "pkg:github/artempyanykh/marksman@2026-02-08", "sha256": "c5fe5569e949af6402438d288ed719d5be7ca9f6a24999a8b24db74245a408d7" },
+  "prettier": { "version": "3.8.1", "source": "pkg:npm/prettier@3.8.1", "sha256": "73b3fe450a826546ecc467310726ea05483f6cad03f3b54c773bba54349ffb36" },
+  "pyright": { "version": "1.1.408", "source": "pkg:npm/pyright@1.1.408", "sha256": "137782f203bf2d1c5aebbc6859d1d15755cabc2ebc64694570309cd854237823" },
+  "ruff": { "version": "0.16.2", "source": "pkg:github/astral-sh/ruff@0.16.2", "sha256": "0364db0ae1a6747f3da7c75e1e2734202170314df0edd26ed4e8efa64c7e0e35" },
+  "shfmt": { "version": "v3.13.0", "source": "pkg:github/mvdan/sh@v3.13.0", "sha256": "6bd696cfa601ea4014c87f6413cf8c5bed34edd3211217cc654ca8fba8eff0d9" },
+  "stylua": { "version": "v2.4.0", "source": "pkg:github/johnnymorganz/stylua@v2.4.0", "sha256": "bc85730344d4888dea883a5cf910a18e98fcc6fcc9ff22b8df38782b62f75801" },
+  "tailwindcss-language-server": { "version": "0.14.29", "source": "pkg:npm/%40tailwindcss/language-server@0.14.29", "sha256": "e3ef10ebaf014cbb7dfaf0bd69b9cc55e3b7f4c80cf6caf64000bf377a545d82" },
+  "tree-sitter-cli": { "version": "v0.26.7", "source": "pkg:github/tree-sitter/tree-sitter@v0.26.7", "sha256": "94667968b78bd052691fae751cddc06324a1b51949c1312364b50c1ced8891ed" },
+  "vtsls": { "version": "0.3.0", "source": "pkg:npm/%40vtsls/language-server@0.3.0", "sha256": null, "unstable": "npm: transitive dependencies are resolved at install time (a same-version reinstall produced a different node_modules tree)" }
+}
