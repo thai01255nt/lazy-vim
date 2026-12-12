@@ -91,6 +91,23 @@ Khi plugin bật, `bin/hitl-index` nằm trên PATH của Bash tool. Ngoài Clau
 
 Bắt đầu trong một project: `/hitl:setup` (tạo `.hitl/`, dò lệnh test/lint/typecheck, index lần đầu).
 
+### Nâng cấp từ 0.26.0
+
+0.27.0: **file `.hitl/` vẫn đọc đúng sau khi prettier wrap** (`proseWrap: always`, vd. `printWidth: 120` trong
+`.prettierrc` của project). Trước đây `hitl-index` đọc mỗi bản ghi trên đúng một dòng vật lý, nên một lần lưu từ editor
+làm hỏng tasks.md (`malformed symbol line`, `AMEND_UNCOVERED` sai), header brief (`refs` bị cắt, mất `transition`),
+`_Rec:_` (accept-all bỏ sót câu hỏi), note (note đã áp dụng đọc thành `open` và chặn task) và glossary (`_Avoid_` rỗng).
+Chỉ đổi code, prompt và template giữ nguyên:
+- **Đọc theo dòng logic** (`scripts/lib/mdlines.mjs`): nối các dòng tiếp nối của một mục danh sách, một đoạn văn và một
+  đoạn `>`; `|` chỉ là dòng bảng khi ở cột 0; tách lại các khoá prettier đã nối vào đoạn trên (`_Rec:_`,
+  `_Assumed:_`, `> next:`, `Quality:`, `Fit:`, `Changed:`, `Reason:`, `_Avoid_:`, `**Why**:`…). Số dòng báo ra vẫn là
+  dòng vật lý. Các lệnh ghi (sync tag, `tasks drop`, header tasks brief) thay cả bản ghi.
+- **Hash không phụ thuộc wrap**: block spec, task và set hash nối dòng trước khi hash, `__x__` tính như `**x**`. Hash
+  cũ vẫn được chấp nhận; file đã bị wrap trước khi hitl ghi hash mới có thể báo sai một lần (`BASE_CHANGED`, note đổi,
+  hold) cho tới lần merge hay approve kế tiếp.
+- Còn lại: `__init__` ngoài backtick vẫn hiện thành `**init**` trong phần văn (prettier đổi, CommonMark coi là chữ
+  đậm); mark viết ngay dưới câu trả lời `>` không có dòng trống bị nhập vào câu trả lời.
+
 ### Nâng cấp từ 0.25.0
 
 0.26.0: **sửa ba chỗ Claude báo sai sự thật**, câu chữ của prompt plan và design giữ nguyên như 0.25:
