@@ -13,7 +13,8 @@
 // `**Dropped**: <reason>` line. Its id is never reused. Only this command writes `dropped`.
 import { join } from "node:path";
 import { parseArgv } from "../lib/project.mjs";
-import { readTasks, checkTasks, taskWarnings, hasLockedTaskWork, DROPPED, AMEND_ID_RE } from "../lib/tasksmd.mjs";
+import { readTasks, checkTasks, taskWarnings, hasLockedTaskWork, DROPPED, AMEND_ID_RE, TASKS_LINES } from "../lib/tasksmd.mjs";
+import { rewriteLogical } from "../lib/mdlines.mjs";
 import { readIndex } from "../lib/indexer.mjs";
 import { HITL_PREFIX } from "../lib/paths.mjs";
 import { readJson, readText, writeTextAtomic } from "../lib/fsutil.mjs";
@@ -70,12 +71,20 @@ async function drop(argv, ctx) {
   const abs = join(ctx.root, t.file);
   const text = await readText(abs, null);
   if (text === null) return fail(`${t.file} not readable`);
-  const lines = text.split("\n");
+  // 0.27: the meta line as a logical line (a formatter may have wrapped it): its status is set on the whole record,
+  // which is then one physical line again
+  let inT = false; let found = false;
+  const text2 = rewriteLogical(text, TASKS_LINES, (rec) => {
+    if (/^## /.test(rec.text)) { inT = rec.text.startsWith(`## ${T} `); return undefined; }
+    if (!inT || found || !/^- prio: P[0-3] \|/.test(rec.text)) return undefined;
+    found = true;
+    return rec.text.replace(/\| status: [a-z-]+\s*$/, `| status: ${DROPPED}`);
+  });
+  const lines = text2.split("\n");
   const head = lines.findIndex((l) => l.replace(/\s+$/, "") === `## ${T} ${t.title}` || l.startsWith(`## ${T} `));
   let meta = -1;
   for (let i = head + 1; i < lines.length && !/^## /.test(lines[i]); i++) if (/^- prio: P[0-3] \|/.test(lines[i])) { meta = i; break; }
   if (head < 0 || meta < 0) return fail(`${T}: heading or meta line not found in ${t.file}`);
-  lines[meta] = lines[meta].replace(/\| status: [a-z-]+\s*$/, `| status: ${DROPPED}`);
   const why = `**Dropped**: ${reason}${a.amend ? ` (${a.amend})` : ""}`;
   lines.splice(meta + 1, 0, "", why, ...(lines[meta + 1]?.trim() ? [""] : []));
   await writeTextAtomic(abs, lines.join("\n"));
@@ -134,7 +143,8 @@ async function brief(sub, argv, ctx) {
   if (sub === "diff") {
     const snap = await TB.readSnapshot(ctx.root, target);
     const now = TB.setOf(cur.text, cur.doc);
-    const lines = snap ? TB.diffSets(snap.tasks, now.tasks) : [];
+    // 0.27: both sides re-hashed from their canonical lines (a snapshot written before 0.27 compares too)
+    const lines = snap ? TB.diffSets(TB.rehashed(snap.tasks), TB.rehashed(now.tasks)) : [];
     if (json) console.log(JSON.stringify({ ok: true, target: target.id, file: target.tasksFile, snapshot: snap ? { round: snap.round, set: snap.set, at: snap.at } : null, set: now.set, changed: !snap || lines.length > 0, lines }, null, 2));
     else if (!snap) console.log(`no snapshot (${target.snapFile}): every task counts as changed`);
     else console.log(lines.length ? `_Changed since Round ${snap.round}:_ ${lines.join(" · ")}` : `no change since Round ${snap.round}`);

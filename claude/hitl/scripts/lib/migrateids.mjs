@@ -411,15 +411,15 @@ export async function planMigrateIds(root, config, { keys = {} } = {}) {
         design: ch.design ? parseDesign(newText(ch.design.file, ch.texts.get(ch.design.file) || ""), ch.design.file) : null };
       const vOld = effectiveView(living, ch), vNew = effectiveView(livingNew, chNew);
       const hNew = (ref) => refHash(ref, { view: vNew, findInView, design: chNew.design });
-      const hOld = (ref, legacy = false) => {
+      const hOld = (ref, form = {}) => {
         const d = (chNew.design?.decisions || []).find((x) => x.id === ref);
         if (d) return shortHash([d.decision, d.status, d.supersededBy ? oldId(d.supersededBy) : ""].join("|"));
-        return refHash(oldId(ref), { view: vOld, findInView, design: null }, { legacy });
+        return refHash(oldId(ref), { view: vOld, findInView, design: null }, form);
       };
       const nt = nCur.replace(/^<!-- hitl (\{.*\}) -->$/gm, (m, j) => {
         let meta; try { meta = JSON.parse(j); } catch { return m; }
         if (!meta.base) return m;
-        for (const [ref, h] of Object.entries(meta.base)) { const n = hNew(ref); if (n && (hOld(ref) === h || hOld(ref, true) === h)) meta.base[ref] = n; }
+        for (const [ref, h] of Object.entries(meta.base)) { const n = hNew(ref); if (n && (hOld(ref) === h || hOld(ref, { line: true }) === h || hOld(ref, { legacy: true }) === h)) meta.base[ref] = n; }
         return `<!-- hitl ${JSON.stringify(meta)} -->`;
       });
       if (nt !== nCur) { const i = writes.findIndex((w) => w.file === nf); if (i >= 0) writes.splice(i, 1); writes.push({ file: nf, text: nt }); out.files.hitl.push(nf); }

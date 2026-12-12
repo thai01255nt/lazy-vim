@@ -6,6 +6,7 @@ import {
   approveBinding, optionalLib,
 } from "./common.mjs";
 import { HITL_PREFIX, HITL_RE } from "../lib/paths.mjs";
+import { logicalLines } from "../lib/mdlines.mjs";
 
 const EDIT_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
 const READ_TOOLS = new Set(["Read", "Grep", "Glob"]);
@@ -56,7 +57,8 @@ const headerApproved = (text) => /^> status: approved\b/m.test(String(text ?? ""
 /** 0.21.1: task id → {level, reasons} of each `## <id> …` meta line (`- prio: … | risk: high (security, data) | …`). */
 function risksOf(text) {
   const out = new Map(); let cur = null;
-  for (const l of String(text ?? "").replace(/<!--[\s\S]*?-->/g, "").split(/\r?\n/)) {
+  // 0.27: logical lines (a meta line a formatter wrapped is read whole); same options as tasksmd TASKS_LINES
+  for (const { text: l } of logicalLines(String(text ?? "").replace(/<!--[\s\S]*?-->/g, ""), { list: true, split: [/\*\*(?:Why|Temp|Removes|Dropped)\*\*:/] })) {
     const hm = /^## ([A-Z]{2,5}-T\d+|T-\d+) /.exec(l);
     if (hm) { cur = hm[1]; continue; }
     if (/^## /.test(l)) { cur = null; continue; }

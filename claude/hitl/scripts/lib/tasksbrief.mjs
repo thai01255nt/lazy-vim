@@ -15,9 +15,11 @@ import { paths } from "./project.mjs";
 import { h } from "./hash.mjs";
 import { readJson, readText, writeJsonAtomic, writeTextAtomic } from "./fsutil.mjs";
 import { HITL_PREFIX } from "./paths.mjs";
-import { parseBrief } from "./brief.mjs";
+import { BRIEF_LINES, parseBrief } from "./brief.mjs";
 import { padTable } from "./mdstyle.mjs";
-import { DROPPED, hasLockedTaskWork, isTasksDocName, parseTasksMd } from "./tasksmd.mjs";
+import { DROPPED, TASKS_LINES, hasLockedTaskWork, isTasksDocName, parseTasksMd } from "./tasksmd.mjs";
+import { rewriteLogical } from "./mdlines.mjs";
+import { joinedLines } from "./specmd.mjs";
 
 export const SNAP_SCHEMA = "hitl.tasks-round/1";
 /** The code of every refusal of work on a task whose set is not approved (draft header, or held by an open update). */
@@ -116,8 +118,18 @@ export function taskSections(text) {
  * `[ ]`/`[x]` boxes, the `**Dropped**:` line `tasks drop` writes) and so is formatting (blank lines, spaces, table
  * padding and separator rows), so a formatter on save or a drop after the Y never counts as a change.
  * `mask`: AC ids whose test-plan rows are left out (an override answered Y in the round being approved).
+ * 0.27: wrap-stable — the logical lines first (lib/mdlines.mjs: a list item, paragraph or `>` paragraph with its
+ * continuation lines joined; a `**Why**:`/`**Temp**:`/`**Removes**:`/`**Dropped**:` a formatter joined onto the line
+ * above split off), `__x__` written `**x**`; then the per-line form of lineCanonTask(). Blank lines are gone from its
+ * result, so a second pass may join two paragraphs: compare a snapshot's `lines` with lines that had the same number
+ * of passes (rehashed()).
  */
 export function canonTask(lines, taskId, mask = new Set()) {
+  return lineCanonTask(joinedLines(lines.join("\n"), TASKS_LINES), taskId, mask);
+}
+
+/** The ≤ 0.26 canonical lines (line breaks count): still read as a stored approved hash (tasksHolds). */
+export function lineCanonTask(lines, taskId, mask = new Set()) {
   const out = [];
   let section = null;
   for (const raw of lines) {
@@ -165,9 +177,15 @@ export function setOf(text, doc = null, mask = new Set()) {
     const lines = canonTask(sec.get(t.id) || [], t.id);
     const m = mask.size ? canonTask(lines, t.id, mask) : lines;
     tasks[t.id] = { hash: h(m.join("\n")), loose: h(looseLines(m).join("\n")), view: taskView(t), lines };
+    // 0.27: the ≤ 0.26 hashes (line breaks count) of the same text, for an `approved` part written before 0.27
+    const old = lineCanonTask(sec.get(t.id) || [], t.id, mask);
+    Object.defineProperty(tasks[t.id], "legacy", { value: { hash: h(old.join("\n")), loose: h(looseLines(old).join("\n")) }, enumerable: false });
   }
   return { set: setHash(tasks), tasks };
 }
+/** Tasks of a set (or a snapshot) with `hash` recomputed from their canonical `lines`: two sets compare equal only
+ *  when their lines had the same number of canonTask passes (approvalCheck, tasks diff). */
+export const rehashed = (tasks, mask = new Set()) => Object.fromEntries(Object.entries(tasks || {}).map(([id, x]) => [id, { ...x, hash: x.lines ? h(canonTask(x.lines, id, mask).join("\n")) : x.hash }]));
 export const setHash = (tasks) => h(Object.keys(tasks).sort().map((id) => `${id}:${tasks[id].hash ?? tasks[id]}`).join("\n")).slice(0, 12);
 
 const short = (s, n = 50) => (String(s).length > n ? `${String(s).slice(0, n - 1)}…` : String(s));
@@ -287,13 +305,13 @@ export function renderList(target, doc, { isDone = () => false } = {}) {
 /** The brief text with its `## Tasks …` section (a 0.21.0 brief: `## Current set`) replaced, or inserted before the
  *  first `## ` after the header, and the `set:` meta updated. */
 export function putTasksList(briefText, view, set) {
-  const lines = String(briefText).replace(/\r\n?/g, "\n").split("\n");
-  // the meta line: `> change: …` / `> quick: …` — set: after kind:
-  const mi = lines.findIndex((l) => /^>\s*(?:change|quick)\s*:/.test(l));
-  if (mi >= 0) {
-    if (/\|\s*set:\s*[^|]*/.test(lines[mi])) lines[mi] = lines[mi].replace(/\|\s*set:\s*[^|]*?(\s*\||\s*$)/, `| set: ${set}$1`);
-    else if (/\|\s*kind:\s*tasks\b/.test(lines[mi])) lines[mi] = lines[mi].replace(/(\|\s*kind:\s*tasks)\b/, `$1 | set: ${set}`);
-  }
+  // the meta line: `> change: …` / `> quick: …` — set: after kind: (0.27: the header as a logical line, however a
+  // formatter wrapped it)
+  const lines = editHeaderMeta(String(briefText).replace(/\r\n?/g, "\n"), (l) => {
+    if (/\|\s*set:\s*[^|]*/.test(l)) return l.replace(/\|\s*set:\s*[^|]*?(\s*\||\s*$)/, `| set: ${set}$1`);
+    if (/\|\s*kind:\s*tasks\b/.test(l)) return l.replace(/(\|\s*kind:\s*tasks)\b/, `$1 | set: ${set}`);
+    return l;
+  }).split("\n");
   const start = lines.findIndex((l) => /^## (?:Tasks\b|Current set\b)/.test(l));
   const block = [...view.split("\n"), ""];
   if (start >= 0) {
@@ -338,6 +356,7 @@ export async function approvalCheck(root, target) {
   if (!cur) return { ok: false, code: "TASKS_FILE_MISSING", message: `${target.tasksFile} not found` };
   const mask = overridesAnswered(brief, q.round);
   const loose = cur.doc.status === "approved";
+  // the snapshot's lines and the current lines both get a second canonTask pass here, so they compare alike
   const key = (lines, id) => { const c = canonTask(lines, id, mask); return h((loose ? looseLines(c) : c).join("\n")); };
   const now = Object.fromEntries(Object.entries(setOf(cur.text, cur.doc).tasks).map(([id, x]) => [id, { ...x, hash: key(x.lines, id) }]));
   // the snapshot keeps each task's canonical lines: re-hash them the same way
@@ -373,9 +392,19 @@ export function markApproved(briefText, q, date = today()) {
     const m = /^## Round (\d+)\b(.*)$/.exec(lines[i]);
     if (m) { if (Number(m[1]) === q.round && !/^\s*✅/.test(m[2])) lines[i] = `## Round ${m[1]} ✅${m[2]}`; break; }
   }
-  const mi = lines.findIndex((l) => /^>\s*(?:change|quick)\s*:/.test(l));
-  if (mi >= 0) lines[mi] = lines[mi].replace(/\|\s*status:\s*[a-z]+/, "| status: done").replace(/\|\s*updated:\s*[^|]*$/, `| updated: ${date}`);
-  return lines.join("\n");
+  // 0.27: the header as a logical line (a formatter may have wrapped it, or run `> next:` into it)
+  return editHeaderMeta(lines.join("\n"), (l) => l.replace(/\|\s*status:\s*[a-z]+/, "| status: done").replace(/\|\s*updated:\s*[^|]*$/, `| updated: ${date}`));
+}
+
+/** The brief with its header meta record (`> change: …` / `> quick: …`, a logical line: BRIEF_LINES) passed through
+ *  fn; a record that spans several physical lines is written back on one line (`> next:` stays its own line). */
+export function editHeaderMeta(text, fn) {
+  let done = false;
+  return rewriteLogical(text, BRIEF_LINES, (rec) => {
+    if (done || rec.kind !== "quote" || !/^>\s*(?:change|quick)\s*:/.test(rec.text)) return undefined;
+    done = true;
+    return fn(rec.text);
+  });
 }
 
 /**
@@ -453,8 +482,10 @@ export async function tasksHolds(root, tasks, lock = null) {
     const cur = setOf(text, parseTasksMd(text, file)).tasks;
     for (const t of ts) {
       if (lock?.tasks?.[t.id]?.doneAt) continue;
-      const mine = snap?.approved?.mode === "loose" ? cur[t.id]?.loose : cur[t.id]?.hash; // a 0.21.0 snapshot: full hashes
-      const held = snap?.approved ? snap.approved.tasks?.[t.id] !== mine : !hasLockedTaskWork(lock, t.id);
+      const loose = snap?.approved?.mode === "loose"; // a 0.21.0 snapshot: full hashes
+      const mine = loose ? cur[t.id]?.loose : cur[t.id]?.hash;
+      const old = loose ? cur[t.id]?.legacy?.loose : cur[t.id]?.legacy?.hash; // 0.27: an approved part written before 0.27
+      const held = snap?.approved ? ![mine, old].includes(snap.approved.tasks?.[t.id]) : !hasLockedTaskWork(lock, t.id);
       if (held) out[t.id] = { ...base, reason: "update" };
     }
   }

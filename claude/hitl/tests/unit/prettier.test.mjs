@@ -2,6 +2,8 @@
 // save): templates and eval brief fixtures are prettier-clean, every hitl parser reads a prettier-formatted file the same
 // (proposal, deltas, living specs, design, glossary, tasks, notes, briefs), tidyMarkdown() (the CLI writers' style) is
 // what prettier would print, and files the CLI writes (living spec, glossary, notes) need no change.
+// 0.27: the parse tests run twice — prettier's defaults (proseWrap preserve) and `--prose-wrap always --print-width 120`
+// (the `*.md` override of real projects' .prettierrc), which wraps long lines and joins short ones.
 // Skipped when prettier is not installed (PATH or ~/.local/share/nvim/mason/bin/prettier).
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -27,12 +29,15 @@ const skip = PRETTIER ? false : "prettier not found (PATH or ~/.local/share/nvim
 const walk = (p) => (!fs.existsSync(p) ? [] : fs.statSync(p).isDirectory() ? fs.readdirSync(p).flatMap((x) => walk(path.join(p, x))) : [p]);
 const mdUnder = (...dirs) => dirs.flatMap((d) => walk(path.join(ROOT, d))).filter((f) => f.endsWith(".md"));
 
+// the prettier options of each parse run: defaults, and a project's wrap-always override
+const STYLES = [{ name: "default", flags: [] }, { name: "--prose-wrap always --print-width 120", flags: ["--prose-wrap", "always", "--print-width", "120"] }];
+
 /** Copy files into a temp dir (same relative paths), run prettier --write once, return {rel: [before, after]}. */
-function formatted(files) {
+function formatted(files, flags = []) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hitl-prettier-"));
   const rels = files.map((f) => path.relative(ROOT, f));
   for (const r of rels) { fs.mkdirSync(path.dirname(path.join(tmp, r)), { recursive: true }); fs.copyFileSync(path.join(ROOT, r), path.join(tmp, r)); }
-  execFileSync(PRETTIER, ["--write", "--no-config", "--ignore-path", "", ...rels], { cwd: tmp, stdio: "ignore" });
+  execFileSync(PRETTIER, ["--write", "--no-config", ...flags, "--ignore-path", "", ...rels], { cwd: tmp, stdio: "ignore" });
   return Object.fromEntries(rels.map((r) => [r, [fs.readFileSync(path.join(ROOT, r), "utf8"), fs.readFileSync(path.join(tmp, r), "utf8")]]));
 }
 
@@ -59,20 +64,20 @@ test("prettier --check: shared/templates/**/*.md and evals/fixtures/briefs/**/*.
   assert.equal(r.status, 0, r.stdout + r.stderr);
 });
 
-test("every hitl parser reads a prettier-formatted fixture the same way", { skip }, () => {
+for (const style of STYLES) test(`every hitl parser reads a prettier-formatted fixture the same way (${style.name})`, { skip }, () => {
   const files = mdUnder("tests/fixtures", "evals/fixtures").filter((f) => /\/\.hitl\/|\/briefs\/|\/standards\//.test(f) && parserOf(f));
   assert.ok(files.length > 30, `found ${files.length} fixture files`);
-  const out = formatted(files);
+  const out = formatted(files, style.flags);
   let changed = 0;
   for (const [rel, [a, b]] of Object.entries(out)) {
     if (a !== b) changed++;
     const p = parserOf(rel);
-    assert.deepEqual(norm(p(b)), norm(p(a)), `${rel}: parse differs after prettier`);
+    assert.deepEqual(norm(p(b)), norm(p(a)), `${rel}: parse differs after prettier ${style.name}`);
   }
   assert.ok(changed > 10, "prettier changed the compact fixtures (so the comparison means something)");
 });
 
-test("brief: marks written right under an answer (prettier pulls them into the blockquote) parse as marks", { skip }, () => {
+for (const style of STYLES) test(`brief: marks written right under an answer (prettier pulls them into the blockquote) parse as marks (${style.name})`, { skip }, () => {
   const text = `# Plan brief — feat-a
 > change: feat-a | key: FA | kind: plan | status: open | round: 2
 ## Round 1 ✅
@@ -95,9 +100,15 @@ _Rec:_ CSV only.
 → approved 2026-11-19
 `;
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hitl-prettier-"));
-  fs.writeFileSync(path.join(tmp, "plan-brief.md"), text);
-  execFileSync(PRETTIER, ["--write", "--no-config", "plan-brief.md"], { cwd: tmp, stdio: "ignore" });
-  const after = fs.readFileSync(path.join(tmp, "plan-brief.md"), "utf8");
+  const fmt = (t) => { fs.writeFileSync(path.join(tmp, "plan-brief.md"), t); execFileSync(PRETTIER, ["--write", "--no-config", ...style.flags, "plan-brief.md"], { cwd: tmp, stdio: "ignore" }); return fs.readFileSync(path.join(tmp, "plan-brief.md"), "utf8"); };
+  if (style.flags.length) {
+    // wrap-always joins a mark written right under an answer into the answer's paragraph (`> admins → recorded: …`):
+    // not read back. The documented form (a blank line before every mark) is.
+    assert.match(fmt(text), /^> admins and accountants → recorded: FA-R1$/m);
+    assert.deepEqual(norm(parseBrief(fmt(tidyMarkdown(text)))), norm(parseBrief(text)));
+    return;
+  }
+  const after = fmt(text);
   assert.match(after, /^> → recorded: FA-R1$/m, "prettier rewrote the mark into the blockquote");
   assert.match(after, /^> _Disc:_ Because/m);
   const a = parseBrief(text), b = parseBrief(after);

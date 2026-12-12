@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { loadApi, readLock, writeFileAtomic, lockedTasks } from "./lock.mjs";
 import { readState } from "./state.mjs";
 import { computeStatuses, isFresh } from "./status.mjs";
+import { rewriteLogical } from "./mdlines.mjs";
+import { TASKS_LINES } from "./tasksmd.mjs";
 
 const TAG_STATUSES = new Set(["skeleton", "wip", "red", "green", "verified", "done"]);
 
@@ -45,25 +47,26 @@ export function rewriteStatusTag(text, docSpan, newStatus) {
  * info: {[T]: {status, acDone:{[acId]:bool}, symDone:{[order]:bool}}}
  */
 export function rewriteTasksMd(text, info) {
-  const lines = splitLines(text);
+  // 0.27: logical lines (lib/mdlines.mjs) — a meta line a formatter wrapped (`… | kind: switch |` / `  status: done`)
+  // gets its status; a changed record that spans several lines is written back on one line
   let T = null; let section = null;
-  for (const ln of lines) {
-    const l = ln[0];
+  return rewriteLogical(text, TASKS_LINES, (rec) => {
+    const l = rec.text;
     let m;
-    if ((m = /^## ([A-Z]{2,5}-T\d+) /.exec(l))) { T = m[1]; section = null; continue; }
-    if (/^## /.test(l)) { T = null; section = null; continue; }
-    if ((m = /^### (.+)$/.exec(l))) { section = m[1].trim().toLowerCase(); continue; }
-    if (!T || !info[T]) continue;
+    if ((m = /^## ([A-Z]{2,5}-T\d+) /.exec(l))) { T = m[1]; section = null; return undefined; }
+    if (/^## /.test(l)) { T = null; section = null; return undefined; }
+    if ((m = /^### (.+)$/.exec(l))) { section = m[1].trim().toLowerCase(); return undefined; }
+    if (!T || !info[T]) return undefined;
     const I = info[T];
-    if (/^- prio: P[0-3] \|/.test(l) && I.status) { ln[0] = l.replace(/\| status: [a-z-]+$/, `| status: ${I.status}`); continue; }
+    if (/^- prio: P[0-3] \|/.test(l) && I.status) return l.replace(/\| status: [a-z-]+$/, `| status: ${I.status}`);
     if (section === "acceptance criteria" && (m = /^- \[( |x)\] ([A-Z]{2,5}-T\d+\.AC\d+) /.exec(l)) && I.acDone && m[2] in I.acDone) {
-      ln[0] = l.replace(/^- \[( |x)\]/, `- [${I.acDone[m[2]] ? "x" : " "}]`); continue;
+      return l.replace(/^- \[( |x)\]/, `- [${I.acDone[m[2]] ? "x" : " "}]`);
     }
     if (section === "symbols" && (m = /^(\d+)\. \[( |x)\] /.exec(l)) && I.symDone && m[1] in I.symDone) {
-      ln[0] = l.replace(/^(\d+)\. \[( |x)\]/, `$1. [${I.symDone[m[1]] ? "x" : " "}]`);
+      return l.replace(/^(\d+)\. \[( |x)\]/, `$1. [${I.symDone[m[1]] ? "x" : " "}]`);
     }
-  }
-  return join2(lines);
+    return undefined;
+  });
 }
 
 /** Compute per-task checkbox info from statuses. Pure. Archived tasks are skipped: an archive is a frozen record. */

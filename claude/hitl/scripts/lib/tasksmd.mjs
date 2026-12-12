@@ -8,6 +8,7 @@ import { paths } from "./project.mjs";
 import { exists, readJson } from "./fsutil.mjs";
 import { readPlanning, statusText } from "./planningmd.mjs";
 import { HITL_PREFIX } from "./paths.mjs";
+import { logicalLines } from "./mdlines.mjs";
 import { checkCoveredAcRefs, checkTestPlan, parseTestCell } from "./testplan.mjs";
 import { AC_ID_RE, AC_ID_SRC, ARCHIVE_DIR_RE, CHANGE_KEY_RE, DEC_ID_RE, LEGACY_DEC_RE, QUICK_KEY, SPECREF_SRC, TASK_ID_SRC, formatTaskId, isChangeId, parseId, parseTaskId } from "./specids.mjs";
 
@@ -44,6 +45,9 @@ const RXN = {
   change: /^← Change: (\S+)(?: \| key: (\S+))?$/,
   status: /^> status: (draft|approved)/,
 };
+/** 0.27: how a tasks file is read as logical lines (lib/mdlines.mjs): list items with their continuation lines, and a
+ *  `**Why**:`/`**Temp**:`/`**Removes**:`/`**Dropped**:` line a formatter joined onto the list item above split off. */
+export const TASKS_LINES = { list: true, split: [/\*\*(?:Why|Temp|Removes|Dropped)\*\*:/] };
 const SYMREF = /^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)?$/;
 /** A line that ends a **Why** paragraph (a block start: heading, list item, table, quote, comment, fence, `**X**:`). */
 const WHY_END = /^(?:#|[-*+](?:\s|$)|\d{1,9}[.)](?:\s|$)|\||>|<!--|```|~~~|\*\*[A-Z][\w ]*\*\*:)/;
@@ -98,10 +102,11 @@ export function parseTasksMd(text, file, { legacy = false } = {}) {
   const loc = changeOfFile(file);
   const doc = { file, planning: null, change: null, key: null, staleKey: null, quick: false, archived: loc.archived, changeDir: loc.dir, status: null, tasks: [], legacyIds: [] };
   let keyError = null;
-  let task = null, section = null, n = 0;
-  for (const raw of text.split(/\r?\n/)) {
-    n++;
-    const line = raw.replace(/\s+$/, "");
+  let task = null, section = null;
+  // 0.27: logical lines — a record a formatter wrapped (meta line, AC, symbol row, **Why**/**Temp**…) is read whole
+  for (const rec of logicalLines(text, TASKS_LINES)) {
+    const n = rec.line;
+    const line = rec.text;
     let m;
     if ((m = line.match(RX.heading))) {
       task = { id: m[1], title: m[2].trim(), file, line: n, planning: doc.planning, prio: null, risk: null, riskReasons: [], impl: null, blockedBy: [], status: null,

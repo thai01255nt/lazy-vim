@@ -4,6 +4,7 @@
 // unknown lines are ignored, a missing header falls back to the file name and the round headings.
 import { join } from "node:path";
 import { readText } from "./fsutil.mjs";
+import { logicalLines } from "./mdlines.mjs";
 
 export const BRIEF_SCHEMA = "hitl.brief/1";
 export const BRIEF_KINDS = ["plan", "design", "amend", "tasks"];
@@ -55,6 +56,37 @@ const ACCEPT_ALL = /^\s*(?:\*\*)?accept all\b/i;
 const RECOMMEND = /^\s*(?:💡\s*(?:\*\*)?(?:My\s+)?Recommend(?:ed|ation)(?:\*\*)?\s*:?|_Rec:_)\s*(.*)$/i;
 /** `### Notes — …`: the free-text block that ends every round and the Close section. */
 const NOTES_HEAD = /^###\s+Notes\b/i;
+/**
+ * 0.27: how a brief is read as logical lines (lib/mdlines.mjs), so a formatter that wraps prose changes nothing here:
+ * the header blockquote (`> change: …` / `> quick: …`) is one record however it wraps, and a `> next:` a formatter
+ * joined onto it is split off again; a key line (`_Rec:_`, `→ …`, `_Assumed:_`, `_Parked:_`, `_Forced:_`, `_e.g. …_`)
+ * takes its continuation lines; a key line a formatter joined onto the paragraph above (`context. _Rec:_ …`,
+ * `… Accept all recommendations …`) starts its own record. A discussion (`_Disc:_`, `💬`) is split only at the `_Rec:_`
+ * that ends it (interview.md §6: written right under it) and at a mark; a mark (`→ …`) is never split (`→ recorded: …
+ * → parked …`); `Option n:` never (only body text depends on it, and briefs write options inline). Answer lines (`>` under a question), list items and free text stay
+ * physical lines: an eye bullet's title is its first line, the lines under it its body (a `(needs its own Y)` that
+ * wrapped onto them still counts, see the eye section).
+ */
+const MARK_SPLIT = /→ (?:recorded|carried to round|parked|dropped)\b/i;
+const DISC_SPLIT = [/_Rec:_/, /💡\s*(?:\*\*)?(?:My\s+)?Recommend(?:ed|ation)/i, MARK_SPLIT];
+const BRIEF_SPLIT = [...DISC_SPLIT, /_Assumed:_/, /_Parked:_/, /_Forced:_/, /(?:\*\*)?Accept all recommendations\b/i];
+// a mark starts with a word (`→ recorded:`, `→ carried to Round 2`, `→ approved …`); a line a formatter starts with a
+// mapping arrow of the prose above (`(\`topUp\`\n→ \`TOP_UP\`)`) continues that prose
+const MARK_START = /^\s*→(?=\s*[\p{L}\p{N}])/u;
+const BRIEF_STOP = new RegExp(MARKER.source.replace("(?:→|", "(?:→(?=\\s*[\\p{L}\\p{N}])|"), "iu");
+export const BRIEF_LINES = {
+  list: false,
+  quote: (t) => /^>\s*(?:change|quick)\s*:/i.test(t),
+  quoteSplit: [/next:(?=\s|$)/],
+  keys: [/^_Rec:_/, /^💡\s*(?:\*\*)?(?:My\s+)?Recommend/i, MARK_START, /^_Disc:_/, /^💬/, /^_Assumed:_/, /^_Parked:_/, /^_Forced:_/, /^_e\.g\./, /^_z\.?b\./],
+  stop: BRIEF_STOP,
+  split: BRIEF_SPLIT,
+  splitFor: (t) => (MARK_START.test(t) ? [] : /^(?:_Disc:_|💬)/.test(t) ? DISC_SPLIT : BRIEF_SPLIT),
+};
+/** A header value a formatter ran together with what follows (`2026-12-12 2026-12-12`): the date alone. */
+const dateOf = (v) => /^\d{4}-\d{2}-\d{2}\b/.exec(String(v).trim())?.[0] ?? v;
+/** A ref a formatter turned into bold (`X.__init__` → `X.**init**`, CommonMark strong emphasis): its name again. */
+const unbold = (r) => r.replace(/\*\*(\w+)\*\*/g, "__$1__");
 
 function metaOf(line) {
   const out = {};
@@ -114,7 +146,7 @@ const newNotes = (round, line) => ({ ...newQuestion(0, "Notes", round, line), id
  */
 export function parseBrief(text, file = null) {
   // HTML comments (template guidance) are not content: blank them, keeping line numbers
-  const lines = String(text ?? "").replace(/\r\n?/g, "\n").replace(/<!--[\s\S]*?-->/g, (m) => m.replace(/[^\n]/g, "")).split("\n");
+  const recs = logicalLines(String(text ?? "").replace(/\r\n?/g, "\n").replace(/<!--[\s\S]*?-->/g, (m) => m.replace(/[^\n]/g, "")), BRIEF_LINES);
   const out = { schema: BRIEF_SCHEMA, file, kind: null, change: null, key: null, status: null, round: 0, updated: null, title: null,
     description: "", rounds: [], questions: [], close: null, openQuestions: [], counts: null, items: [] };
   const fromFile = /(?:^|\/)(plan|design|tasks)-brief\.md$/.exec(file || "");
@@ -138,8 +170,8 @@ export function parseBrief(text, file = null) {
     return vround;
   };
   let eyeN = 0;
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]; const ln = i + 1;
+  for (const rec of recs) {
+    const line = rec.text; const ln = rec.line;
     if (/^#\s/.test(line) && out.title === null) {
       out.title = line.replace(/^#\s+/, "").trim();
       const k = /^(plan|design|amend|tasks)\s+brief\b/i.exec(out.title);
@@ -156,7 +188,7 @@ export function parseBrief(text, file = null) {
       // 0.17 amend brief meta: the amendment id, its source notes, the ids it changes, the transition answer, the skill
       if (m.amend) out.amend = m.amend;
       if (m.from !== undefined) out.from = list(m.from).filter((x) => /^N-\d+$/.test(x));
-      if (m.refs !== undefined) out.refs = list(m.refs);
+      if (m.refs !== undefined) out.refs = list(m.refs).map(unbold);
       if (m.transition !== undefined) out.transition = /^(?:—|-|none|\?)?$/.test(m.transition.trim()) ? null : m.transition.trim().toLowerCase();
       if (m.skill) out.skill = m.skill.trim().toLowerCase();
       // 0.21 tasks brief: a quick file's brief names its slug (`quick: <slug>`), not a change; `set:` = the set hash
@@ -164,7 +196,7 @@ export function parseBrief(text, file = null) {
       if (m.set !== undefined) out.set = /^(?:—|-|none)?$/.test(m.set.trim()) ? null : m.set.trim();
       if (m.status) out.status = m.status.toLowerCase();
       if (m.round && /^\d+$/.test(m.round)) out.round = Number(m.round);
-      if (m.updated) out.updated = m.updated;
+      if (m.updated) out.updated = dateOf(m.updated);
       continue;
     }
     const h2 = /^##\s+(.*)$/.exec(line);
@@ -227,6 +259,8 @@ export function parseBrief(text, file = null) {
         out.questions.push(q);
         continue;
       }
+      // 0.27: a bullet title a formatter wrapped: its `(needs its own Y)` on a line under it still counts
+      if (q && !q.ownY && mode === "body" && !q.asks && /^\s+\S/.test(line) && OWN_Y.test(line)) q.ownY = "other";
       if (q) questionLine(line);
       continue;
     }
@@ -280,7 +314,7 @@ export function parseBrief(text, file = null) {
       q.answerLines.push(inner); mode = "answer"; return;
     }
     if (!line.trim()) { if (mode === "answer" || mode === "qdiscussion") mode = "after"; return; } // a blank line ends the answer
-    const arrow = /^\s*→\s*(.*)$/.exec(line);
+    const arrow = MARK_START.test(line) && /^\s*→\s*(.*)$/.exec(line); // 0.27: `→ \`X\`` a formatter wrapped there is prose
     if (arrow) {
       const t = arrow[1].trim(); mode = "after";
       const rec = /^recorded\s*:\s*(.*)$/i.exec(t);
