@@ -248,6 +248,8 @@ return {
             { "gao", function() call_hierarchy(false) end, desc = "C[a]lls Outgoing", has = "callHierarchy/outgoingCalls" },
           },
         },
+        -- markdown: headings as document symbols (<leader>ss, <leader>cs), link navigation and completion
+        marksman = {},
       },
     },
     -- opts = {
