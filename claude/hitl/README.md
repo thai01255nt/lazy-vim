@@ -108,6 +108,11 @@ Chỉ đổi code, prompt và template giữ nguyên:
 - Còn lại: `__init__` ngoài backtick vẫn hiện thành `**init**` trong phần văn (prettier đổi, CommonMark coi là chữ
   đậm); mark viết ngay dưới câu trả lời `>` không có dòng trống bị nhập vào câu trả lời.
 
+0.27.1: `hitl-index amend start` ghi header amend brief ổn định với prettier: một dòng `>` trống trước `> next:`, refs
+và tên symbol (Symbol / Changed / Caller / via) trong backtick nên `__init__` giữ nguyên; parser bỏ backtick khi đọc
+`refs`, phép so seam của test plan bỏ qua backtick. Template và prompt giữ như 0.27.0 (bản sửa template thua A/B
+judge về độ đầy đủ spec, nên không đưa vào).
+
 ### Nâng cấp từ 0.25.0
 
 0.26.0: **sửa ba chỗ Claude báo sai sự thật**, câu chữ của prompt plan và design giữ nguyên như 0.25:

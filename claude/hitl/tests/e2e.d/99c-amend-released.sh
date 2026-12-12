@@ -168,9 +168,9 @@ sRL2() {
   expect_exit 2 CLI amend start feat-ttl --depth 0
   CLI amend start feat-ttl --from N-1 --impact "TTL-D1=contract" --write --json | aj 'd.written === true'
   contains "$RLB" "### Reached through calls (1 hop)"
-  contains "$RLB" "- Caller: postReset — calls saveReset; 1 test(s)"
-  contains "$RLB" "- Caller: resendAll — calls saveReset; no test covers it"
-  contains "$RLB" "- Data: Reset record (data-model.md) — named in saveReset (signature"
+  contains "$RLB" "- Caller: \`postReset\` — calls \`saveReset\`; 1 test(s)"
+  contains "$RLB" "- Caller: \`resendAll\` — calls \`saveReset\`; no test covers it"
+  contains "$RLB" "- Data: Reset record (data-model.md) — named in \`saveReset\` (signature"
   if [ -x "$HOME/.local/share/nvim/mason/bin/prettier" ]; then "$HOME/.local/share/nvim/mason/bin/prettier" --check --no-config --ignore-path "" "$RLB"; fi
 }
 step RL2 "released amend: amend start lists the callers of the changed symbol (1 hop; main at --depth 2), their test and the data-model entity in ### Reached through calls" sRL2

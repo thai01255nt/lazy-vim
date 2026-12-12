@@ -264,7 +264,7 @@ export function auditTests({ index, lock = {}, state = {}, tasks = [] }, scope =
       const t = taskById.get(taskOfAc(a));
       const row = t && rowsOf(t, a).find((r) => (r.test || "new") === "new" && r.seam && cellValue(r.seam));
       if (!row) continue;
-      const seam = cellValue(row.seam).replace(/\s*\(.*$/, "").trim();
+      const seam = cellValue(row.seam).replace(/`/g, "").replace(/\s*\(.*$/, "").trim();
       const covers = (s.test?.coversResolved || []).map((c) => S[c]?.name || c.split("#").pop());
       if (seam && covers.length && !covers.some((n) => n === seam || n.endsWith(`.${seam}`) || seam.endsWith(`.${n}`))) add("OFF_SEAM", "info", s, `enters at ${covers.join(", ")}, not at the row's seam ${seam}`);
     }

@@ -85,8 +85,9 @@ export const BRIEF_LINES = {
 };
 /** A header value a formatter ran together with what follows (`2026-12-12 2026-12-12`): the date alone. */
 const dateOf = (v) => /^\d{4}-\d{2}-\d{2}\b/.exec(String(v).trim())?.[0] ?? v;
-/** A ref a formatter turned into bold (`X.__init__` → `X.**init**`, CommonMark strong emphasis): its name again. */
-const unbold = (r) => r.replace(/\*\*(\w+)\*\*/g, "__$1__");
+/** A ref a formatter turned into bold (`X.__init__` → `X.**init**`, CommonMark strong emphasis): its name again; a
+ *  ref in backticks (a code name, as `amend start` writes it): the name. */
+const unbold = (r) => r.replace(/`/g, "").replace(/\*\*(\w+)\*\*/g, "__$1__");
 
 function metaOf(line) {
   const out = {};

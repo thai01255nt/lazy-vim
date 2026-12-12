@@ -113,10 +113,10 @@ test("AMEND_UNCOVERED for callers: each caller is in a task of the set (Symbols 
   // the brief text: ### Reached through calls; prettier-stable via tidyMarkdown; the parser ignores it
   const md = renderAmendBriefHead({ change: "feat-x", key: "PWR", amend: "PWR-A1", refs: ["PWR-D2"], today: "2026-11-20", stands: [], affected: affected(TASKS()) });
   assert.match(md, /^### Reached through calls \(1 hop\)$/m);
-  assert.match(md, /^- Changed: ResetService\.request — @dec PWR-D2, modify row of PWR-T4$/m);
-  assert.match(md, /^- Caller: ResetController\.post — calls ResetService\.request; 1 test\(s\)$/m);
-  assert.match(md, /^- Caller test: posts a reset — covers ResetController\.post; locked by PWR-T3$/m);
-  assert.match(md, /^- Caller: auditReset — calls ResetService\.request; no test covers it$/m);
+  assert.match(md, /^- Changed: `ResetService\.request` — @dec PWR-D2, modify row of PWR-T4$/m);
+  assert.match(md, /^- Caller: `ResetController\.post` — calls `ResetService\.request`; 1 test\(s\)$/m);
+  assert.match(md, /^- Caller test: posts a reset — covers `ResetController\.post`; locked by PWR-T3$/m);
+  assert.match(md, /^- Caller: `auditReset` — calls `ResetService\.request`; no test covers it$/m);
   const b = parseBrief(md, ".hitl/changes/feat-x/amend-PWR-A1-brief.md");
   assert.deepEqual([b.kind, b.amend, b.questions.length], ["amend", "PWR-A1", 0]);
   const PRETTIER = [path.join(os.homedir(), ".local/share/nvim/mason/bin/prettier")].find((p) => fs.existsSync(p));

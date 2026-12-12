@@ -350,47 +350,63 @@ export function stateRule(row) {
 const label = (r) => ({ edit: "todo: edit in place or drop", reopen: "in progress: reopen in place, refresh its TODO steps", "keep-done": "done: never reopened; a new task takes over", dropped: "dropped" }[r]);
 
 /**
+ * code(text): the text with every code name of `names` (symbol names, never planning ids) in backticks, so a formatter
+ * leaves it as written (outside a code span prettier rewrites `__init__` to `**init**`, CommonMark strong emphasis).
+ */
+export function codeNames(names) {
+  const list = [...new Set(names.filter(Boolean).map(String))].sort((x, y) => y.length - x.length);
+  if (!list.length) return (s) => String(s);
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const re = new RegExp(`(?<![\\w.#/\`])(?:${list.map(esc).join("|")})(?![\\w\`]|\\.\\w)`, "g");
+  return (s) => String(s).replace(re, (m) => `\`${m}\``);
+}
+
+/**
  * Markdown of the facts a new amend brief starts with (header, Description, `## Where the change stands`,
  * `## Affected`), formatted the way prettier prints it. The model appends `## Round 1` (template amend-brief.md).
  */
 export function renderAmendBriefHead({ change, key, amend, from = [], refs = [], skill = "plan", today, description, stands = [], affected, notes = [] }) {
+  const a = affected || { specs: [], decisions: [], acs: [], tasks: [], symbols: [], tests: [] };
+  const code = codeNames([...refs.filter((r) => refKind(r) === "symbol"), ...a.symbols.map((x) => x.name),
+    ...(a.calls ? [...a.calls.seeds, ...a.calls.callers].map((x) => x.name) : [])]);
+  // a blank `>` line keeps `> next:` its own paragraph when a formatter wraps the header (prettier joins `>` lines)
   const L = [`# Amend brief — ${change} · ${amend}`, "",
-    `> change: ${change} | key: ${key} | kind: amend | amend: ${amend} | from: ${from.length ? from.join(", ") : "none"} | refs: ${refs.length ? refs.join(", ") : "none"} | transition: — | skill: ${skill} | status: open | round: 1 | updated: ${today}`,
-    `> next: answer the \`>\` lines, then run /hitl:${skill} ${change} amend`, "",
+    `> change: ${change} | key: ${key} | kind: amend | amend: ${amend} | from: ${from.length ? from.join(", ") : "none"} | refs: ${refs.length ? refs.map((r) => code(r)).join(", ") : "none"} | transition: — | skill: ${skill} | status: open | round: 1 | updated: ${today}`,
+    ">", `> next: answer the \`>\` lines, then run /hitl:${skill} ${change} amend`, "",
     "## Description", "", description || "(the change, in the user's words)", "",
     "## Where the change stands", "",
     "| task | title | status | locked | touched via | rule |", "| --- | --- | --- | --- | --- | --- |",
     ...stands.map((r) => `| ${r.id} | ${String(r.title).replace(/\|/g, "\\|")} | ${r.status} | ${[r.locked.skeleton && "skeleton", r.locked.tests && "tests", r.locked.done && "done"].filter(Boolean).join(", ") || "—"} | ${r.touched.join(", ") || "—"} | ${label(stateRule(r))} |`)];
   if (!stands.length) L.push("| — | no tasks yet | — | — | — | — |");
   L.push("", "## Affected", "");
-  const a = affected || { specs: [], decisions: [], acs: [], tasks: [], symbols: [], tests: [] };
   const lines = [
     ...a.specs.map((x) => `- Spec: ${x.id}${x.title ? ` (${x.title})` : ""} — ${x.state === "ok" ? "in the change's view" : x.state}`),
     ...a.decisions.map((x) => `- Decision: ${x.id}${x.decision ? ` (${x.decision})` : ""} — ${x.status}`),
-    ...a.acs.map((x) => `- AC: ${x.id} of ${x.task} — via ${x.via.join(", ")}${x.superseded ? ` (superseded by ${x.superseded.by})` : ""}`),
+    ...a.acs.map((x) => `- AC: ${x.id} of ${x.task} — via ${code(x.via.join(", "))}${x.superseded ? ` (superseded by ${x.superseded.by})` : ""}`),
     ...a.tasks.map((x) => `- Task: ${x.id} — its Why cites ${x.via.join(", ")}`),
-    ...a.symbols.map((x) => `- Symbol: ${x.name} — ${x.via.join(", ")}`),
-    ...a.tests.map((x) => `- Test: ${x.title} — locked by ${x.owner || "?"}${x.archived ? ` (archived change ${x.change || "?"})` : x.done ? " (done)" : ""}; ${x.via.join(", ")}`),
+    ...a.symbols.map((x) => `- Symbol: ${code(x.name)} — ${code(x.via.join(", "))}`),
+    ...a.tests.map((x) => `- Test: ${x.title} — locked by ${x.owner || "?"}${x.archived ? ` (archived change ${x.change || "?"})` : x.done ? " (done)" : ""}; ${code(x.via.join(", "))}`),
     ...notes.map((n) => `- Note: ${n.id} (${n.title}) — ${n.status}${n.refs?.length ? `, refs ${n.refs.join(", ")}` : ""}`),
   ];
   L.push(...(lines.length ? lines : ["- nothing found by the traceability links (ACs, Why, @dec, locked tests)"]));
-  L.push(...callLines(a.calls));
+  L.push(...callLines(a.calls, code));
   return tidyMarkdown(L.join("\n")).replace(/\n+$/, "") + "\n";
 }
 
 /**
  * The `### Reached through calls` group of `## Affected` (0.18): the changed symbols the pass started from, their
  * callers with how each was reached, the callers' tests and data-model entities, and what the pass cannot see.
+ * code(text) puts the code names in backticks (codeNames).
  */
-export function callLines(calls) {
+export function callLines(calls, code = (s) => String(s)) {
   if (!calls) return [];
   const L = ["", `### Reached through calls (${calls.depth} hop${calls.depth === 1 ? "" : "s"})`, "",
     `Code index call graph, from the symbols the amendment changes or removes. It sees ${calls.limits}.`, ""];
   if (!calls.seeds.length) return [...L, "- no changed symbol yet (a symbol ref, a @dec of a changed decision, or a modify/remove row of the amendment's tasks)"];
-  L.push(...calls.seeds.map((x) => `- Changed: ${x.name} — ${x.via.join(", ")}`));
-  L.push(...calls.callers.map((x) => `- Caller: ${x.name} — ${x.via}${x.tests.length ? `; ${x.tests.length} test(s)` : "; no test covers it"}`));
-  L.push(...calls.tests.map((x) => `- Caller test: ${x.title} — ${x.via}${x.locked ? `; locked by ${x.owner}` : ""}`));
-  L.push(...calls.entities.map((x) => `- Data: ${x.name} (data-model.md) — ${x.via}`));
+  L.push(...calls.seeds.map((x) => `- Changed: ${code(x.name)} — ${code(x.via.join(", "))}`));
+  L.push(...calls.callers.map((x) => `- Caller: ${code(x.name)} — ${code(x.via)}${x.tests.length ? `; ${x.tests.length} test(s)` : "; no test covers it"}`));
+  L.push(...calls.tests.map((x) => `- Caller test: ${x.title} — ${code(x.via)}${x.locked ? `; locked by ${x.owner}` : ""}`));
+  L.push(...calls.entities.map((x) => `- Data: ${x.name} (data-model.md) — ${code(x.via)}`));
   if (!calls.callers.length) L.push("- no callers found");
   if (calls.truncated) L.push(`- stopped at ${calls.limit} callers: the list is incomplete`);
   return L;

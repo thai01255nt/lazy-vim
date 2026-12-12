@@ -196,7 +196,12 @@ test("amend start facts: where the tasks stand, what the refs reach (ACs, @dec s
   const b = parseBrief(md, ".hitl/changes/feat-x/amend-PWR-A1-brief.md");
   assert.deepEqual([b.kind, b.amend, b.change, b.from, b.refs, b.transition, b.skill, b.status], ["amend", "PWR-A1", "feat-x", ["N-4"], ["PWR-R1.S1", "PWR-D2"], null, "plan", "open"]);
   assert.match(md, /^\| PWR-T1 \| Request a reset link +\| done +\| skeleton, tests, done \| PWR-R1\.S1, PWR-D2 \| done: never reopened; a new task takes over +\|$/m);
-  assert.match(md, /^- Test: 2fa link valid 1 hour — locked by TFA-T1 \(archived change feat-2fa\); covers ResetService\.request$/m);
+  assert.match(md, /^- Test: 2fa link valid 1 hour — locked by TFA-T1 \(archived change feat-2fa\); covers `ResetService\.request`$/m);
+  assert.match(md, /\| updated: 2026-11-20\n>\n> next: /, "a blank `>` line keeps `> next:` its own paragraph");
+  // a symbol ref is written in backticks (prettier keeps `X.__init__` as written) and parsed without them
+  const md2 = renderAmendBriefHead({ change: "feat-x", key: "PWR", amend: "PWR-A1", refs: ["PWR-R1.S1", "Token.__init__"], today: "2026-11-20", stands: [], affected: null });
+  assert.match(md2, /\| refs: PWR-R1\.S1, `Token\.__init__` \|/);
+  assert.deepEqual(parseBrief(md2, ".hitl/changes/feat-x/amend-PWR-A1-brief.md").refs, ["PWR-R1.S1", "Token.__init__"]);
 });
 
 test("AMEND_UNCOVERED: every touched item is handled by the set, superseded, dropped, or listed under ## Unchanged", () => {
