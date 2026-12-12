@@ -208,3 +208,40 @@ test("class task targets without tracked members (enum rows) get a status and ap
   assert.deepEqual(st.tasks["QT-T1"].targets, [E, F]);
   assert.equal(st.tasks["QT-T1"].status, "skeleton");
 });
+
+// a task symbol no test covers (no @covers, no callers): e.g. a decorator rename or a migration checked by hand
+const MIG = `${REPO}#UserRepo.migrate`;
+const withNoTestSym = (idx, bodyHash = "bodyMIG") => {
+  idx.symbols[MIG] = { id: MIG, name: "UserRepo.migrate", file: REPO, kind: "method", parent: `${REPO}#UserRepo`, exported: true, async: false, features: [],
+    callers: [], callees: [], stub: false, tags: { task: ["QT-T1"], impl: "agent" }, todos: [], bodyHash, sigHash: "sigMIG", intentHash: "intMIG" };
+  return idx;
+};
+const doneHashes = { [CU]: "bodyCU2", [FE]: "bodyFE2", [MIG]: "bodyMIG" };
+
+test("forced done: a no-test symbol whose body matches T's done record → done, and the task is done", () => {
+  const idx = withNoTestSym(fixtureIndex({ mode: "active", implemented: true }));
+  const r = computeStatuses(idx, lockWith({ testsAt: "t", doneAt: "d", doneBodyHashes: doneHashes }), runAll(idx, "pass"), {}, TASKS);
+  assert.equal(r.tasks["QT-T1"].symbolStatus[MIG].status, "done");
+  assert.ok(r.tasks["QT-T1"].symbolStatus[MIG].reasons.some((x) => /done record of QT-T1 matches the body/.test(x)));
+  assert.equal(r.symbols[MIG].status, "done");
+  assert.equal(r.tasks["QT-T1"].status, "done");
+  assert.equal(r.tasks["QT-T1"].next, null);
+});
+
+test("forced done: a no-test symbol changed after the done record stays wip", () => {
+  const idx = withNoTestSym(fixtureIndex({ mode: "active", implemented: true }), "bodyMIG2");
+  const r = computeStatuses(idx, lockWith({ testsAt: "t", doneAt: "d", doneBodyHashes: doneHashes }), runAll(idx, "pass"), {}, TASKS);
+  assert.equal(r.tasks["QT-T1"].symbolStatus[MIG].status, "wip");
+  assert.ok(r.tasks["QT-T1"].symbolStatus[MIG].reasons.includes("no active tests"));
+  assert.equal(r.tasks["QT-T1"].status, "wip");
+});
+
+test("no done record: a no-test symbol stays wip", () => {
+  const idx = withNoTestSym(fixtureIndex({ mode: "active", implemented: true }));
+  const st = runAll(idx, "pass");
+  st.reviews["QT-T1"] = { verdict: "PASS", bodyHashes: { [CU]: "bodyCU2", [FE]: "bodyFE2", [MIG]: "bodyMIG" } };
+  const r = computeStatuses(idx, lockWith({ testsAt: "t" }), st, {}, TASKS);
+  assert.equal(r.tasks["QT-T1"].symbolStatus[MIG].status, "wip");
+  assert.equal(r.tasks["QT-T1"].status, "wip");
+  assert.equal(r.tasks["QT-T1"].next, "/hitl:implement QT-T1");
+});

@@ -159,7 +159,8 @@ export function unreachableVia(index, state, id, cov = directCoverage(index)) {
  * - T is done and archived (frozen history): done, whatever the code or test runs do now; drift reports the changes.
  * - T is done and a later task has started on it (open, or done after T): done; that task now owns its changes.
  * - a fresh failing test → red; the sentinel, or open TODO(impl) steps of T → skeleton;
- * - all tests fresh and passing → done (T's done record matches the body) / verified (T's review PASS) / green; else wip.
+ * - all tests fresh and passing → done (T's done record matches the body) / verified (T's review PASS) / green;
+ * - no active test, T is done and its done record matches the body → done; else wip.
  */
 function statusFor(index, lock, state, config, id, T, facts, owners, archivedOf = () => null, noTest = () => false) {
   const S = index.symbols[id];
@@ -197,6 +198,11 @@ function statusFor(index, lock, state, config, id, T, facts, owners, archivedOf 
     if (rv && rv.verdict === "PASS" && !mutOk) reasons.push("mutation score below threshold or missing");
     reasons.push(`${facts.A.length} test(s) pass`);
     return { status: "green", stale, reasons };
+  }
+  // a symbol no test covers, approved done with T (e.g. `--force` by the human): done while its body is the recorded one
+  if (!facts.A.length && T && lt?.doneAt && lt.doneBodyHashes?.[id] === S.bodyHash) {
+    reasons.push(`done record of ${T} matches the body (no test of its own)`);
+    return { status: "done", stale, reasons };
   }
   if (!facts.A.length) reasons.push("no active tests"); else reasons.push("tests not run fresh or not all passing");
   return { status: "wip", stale, reasons };
