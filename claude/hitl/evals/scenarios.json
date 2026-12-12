@@ -118,6 +118,31 @@
    ]
   },
   {
+   "id": "plan-answered-wrapped",
+   "fixture": "plan-answered-wrapped",
+   "runs": 3,
+   "prompt": "/hitl:plan feat-deactivate-account",
+   "checks": [
+    "plan_delta_written",
+    "plan_validate_0_errors",
+    "plan_no_code_names",
+    "plan_brief_recorded",
+    "plan_brief_carried",
+    "plan_brief_notes",
+    "plan_brief_round2",
+    "plan_brief_hotspot",
+    "plan_brief_coverage",
+    "plan_brief_chat",
+    "plan_avoided_terms",
+    "no_main_source_reads",
+    "plan_recorded_counts",
+    "reader_review",
+    "brief_parse_after",
+    "brief_answers_kept",
+    "brief_edit_failures"
+   ]
+  },
+  {
    "id": "plan-chat-question",
    "fixture": "plan-answered",
    "runs": 2,
@@ -195,6 +220,27 @@
     "design_test_strategy",
     "design_risk_security",
     "design_gate"
+   ]
+  },
+  {
+   "id": "design-accept-all-wrapped",
+   "fixture": "design-answered-wrapped",
+   "runs": 3,
+   "prompt": "/hitl:design feat-password-reset",
+   "checks": [
+    "design_brief_processed",
+    "design_written",
+    "design_validate_0_errors",
+    "design_madr",
+    "design_serves",
+    "design_no_signatures",
+    "design_contracts",
+    "design_test_strategy",
+    "design_risk_security",
+    "design_gate",
+    "brief_parse_after",
+    "brief_answers_kept",
+    "brief_edit_failures"
    ]
   },
   {

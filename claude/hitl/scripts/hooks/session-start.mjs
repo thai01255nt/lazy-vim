@@ -49,6 +49,23 @@ function legacyPlanningLine(root) {
   } catch { return ""; }
 }
 
+/** 0.28: one line while stored hashes from before 0.27 can be rewritten (hitl-index rehash). Runs a dry run until it
+ *  finds nothing to rewrite, then writes the marker index/rehash.json (as `hitl-index rehash` does) and never again. */
+async function rehashLine(root) {
+  const marker = path.join(root, HITL_DIR, "index", "rehash.json");
+  if (fs.existsSync(marker)) return "";
+  try {
+    const { rehash } = await import("../lib/rehash.mjs");
+    const r = await rehash(root, { dryRun: true });
+    if (!r.counts.rehashed) {
+      fs.mkdirSync(path.dirname(marker), { recursive: true });
+      fs.writeFileSync(marker, JSON.stringify({ at: new Date().toISOString().slice(0, 10), counts: r.counts, schema: "hitl.rehash-marker/1" }, null, 2) + "\n");
+      return "";
+    }
+    return `⚠️ HITL: ${r.counts.rehashed} stored hash(es) predate 0.27 and their files were reformatted — run hitl-index rehash`;
+  } catch { return ""; }
+}
+
 async function main(input) {
   const root = projectRootOrExit(input, { useToolPath: false, legacyNotice: true });
   housekeeping(root);
@@ -78,6 +95,8 @@ async function main(input) {
   if (lq) lines.push(lq);
   const lp = legacyPlanningLine(root);
   if (lp) lines.push(lp);
+  const rh = await rehashLine(root);
+  if (rh) lines.push(rh);
   lines.push("HITL commands: /hitl:flow");
   emit(lines.join("\n"));
 }

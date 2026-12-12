@@ -46,13 +46,19 @@ export async function run(argv, ctx) {
   const giNew = mergeGitignore(giOld);
   if (giOld === null) { await writeTextAtomic(gi, giNew.text); created.push(`${HITL_PREFIX}.gitignore`); }
   else if (giNew.added.length) await writeTextAtomic(gi, giNew.text);
-  const out = { created, config: cfg, detected: det.detected, gitignore: { path: `${HITL_PREFIX}.gitignore`, added: giNew.added } };
+  const out = { created, config: cfg, detected: det.detected, format: det.format, gitignore: { path: `${HITL_PREFIX}.gitignore`, added: giNew.added } };
   if (ctx.json) console.log(JSON.stringify(out, null, 2));
   else if (!ctx.quiet) {
     console.log(created.length ? `created: ${created.join(", ")}` : "already initialized (nothing created)");
     if (giOld !== null && giNew.added.length) console.log(`updated ${HITL_PREFIX}.gitignore (+${giNew.added.length} lines)`);
     for (const [lang, d] of Object.entries(det.detected)) console.log(`${lang}: ${d.runner} (${d.confidence}) → ${cfg.commands?.test?.[lang] ?? "—"}`);
     console.log(`lint: ${cfg.commands?.lint ?? "—"} · typecheck: ${cfg.commands?.typecheck ?? "—"}`);
+    // 0.28: the formatter the post-edit hook runs on each file Claude writes
+    const fm = cfg.commands?.format, list = (m) => Object.entries(m).map(([g, c]) => `${g} → ${c || "off"}`).join(" · ");
+    const missing = det.format.filter((f) => !f.available).map((f) => f.tool);
+    const shown = fm === false || fm === null ? "off" : fm && typeof fm === "object" ? list(fm) || "off"
+      : det.format.length ? `auto: ${list(Object.fromEntries(det.format.map((f) => [f.glob, f.cmd])))}` : "auto (no formatter declared)";
+    console.log(`format: ${shown}${missing.length ? ` (not installed: ${missing.join(", ")})` : ""}`);
   }
   return 0;
 }

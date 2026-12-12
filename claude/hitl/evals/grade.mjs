@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 const CLI_JS = path.join(path.dirname(fileURLToPath(import.meta.url)), "../scripts/hitl-index.mjs");
 const { DEFAULTS: CONFIG_DEFAULTS } = await import("../scripts/lib/config.mjs");
 const READER_REVIEW_DEFAULT = CONFIG_DEFAULTS.readerReview;
+const { parseBrief } = await import("../scripts/lib/brief.mjs");
 
 export function parseStream(file) {
   const msgs = [];
@@ -127,6 +128,57 @@ const briefChat = (S, file) => {
   const lines = S.text.split("\n").filter((l) => l.trim());
   return ok(S.text.includes(file) && lines.length <= 6 && !/^\s*(?:###\s*Q\d+|❓|\*\*Q\d+\*\*)/m.test(S.text), `chat: ${lines.length} lines, mentions ${file}: ${S.text.includes(file)}`);
 };
+
+// ---- 0.28 wrapped briefs (fixtures *-wrapped: the brief went through `prettier --prose-wrap always --print-width 120`)
+/** The brief a plan-answered / design-answered case (wrapped or not) works on, from the case's fixture, or null. */
+const BRIEF_OF_FIXTURE = { "plan-answered": ["feat-deactivate-account", "plan"], "design-answered": ["feat-password-reset", "design"] };
+const briefTarget = (c) => {
+  const t = BRIEF_OF_FIXTURE[String(c?.fixture ?? "").replace(/-wrapped$/, "")];
+  return t ? { change: t[0], kind: t[1], file: `.hitl/changes/${t[0]}/${t[1]}-brief.md` } : null;
+};
+const gitShow = (proj, rel) => { try { return execFileSync("git", ["show", `HEAD:${rel}`], { cwd: proj, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); } catch { return null; } };
+const squash = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
+/** The `>` answer paragraphs of a brief as one string (meta lines and comments left out, `>` removed, spaces squashed). */
+const answerText = (text) => squash(String(text ?? "").replace(/<!--[\s\S]*?-->/g, "").split("\n")
+  .filter((l) => /^\s{0,3}>/.test(l) && !/^\s{0,3}>\s*(?:change|quick|next)\s*:/i.test(l)).map((l) => l.replace(/^\s{0,3}>\s?/, "")).join(" "));
+/**
+ * The marks of a brief read line by line, without the parser: {"<round>/<Qn|notes>": {settled, recorded: [...]}} for
+ * every `### Q<n>` / `### Notes` block under `## Round <n>`. A mark is a line `→ <word>…` (or `> → …`, the lazy form).
+ */
+function rawMarks(text) {
+  const out = {}; let round = null; let key = null;
+  for (const l of String(text ?? "").replace(/<!--[\s\S]*?-->/g, "").split("\n")) {
+    const r = /^## Round (\d+)\b/.exec(l); if (r) { round = Number(r[1]); key = null; continue; }
+    if (/^## /.test(l)) { round = null; key = null; continue; }
+    const h = /^### (Q\d+|Notes)\b/.exec(l); if (h) { key = round ? `${round}/${h[1] === "Notes" ? "notes" : h[1]}` : null; if (key) out[key] = { settled: false, recorded: [] }; continue; }
+    if (/^#{1,3} /.test(l)) { key = null; continue; }
+    const m = key && /^\s{0,3}(?:>\s*)?→\s*([\p{L}\p{N}].*)$/u.exec(l); if (!m) continue;
+    const t = m[1].trim(); out[key].settled = true;
+    const rec = /^recorded\s*:\s*(.*)$/i.exec(t);
+    if (rec) out[key].recorded.push(...rec[1].split(/,\s*/).map((s) => s.trim()).filter(Boolean));
+    else if (!/^(?:carried\s+to\s+round|parked|dropped)\b/i.test(t)) out[key].recorded.push(t);
+  }
+  return out;
+}
+/** Edit/MultiEdit calls on .hitl/ files (main thread and subagents) that failed, and whether a later write of the same
+ *  file succeeded. -> {edits, failed: [{file, notFound, error, recovered}]} */
+function hitlEditFailures(S) {
+  const uses = new Map(); const order = [];
+  for (const m of S.msgs) {
+    if (m.type === "assistant") for (const c of m.message?.content ?? []) {
+      if (c.type === "tool_use" && ["Edit", "MultiEdit", "Write"].includes(c.name) && /\/\.hitl\//.test(String(c.input?.file_path || ""))) { uses.set(c.id, { name: c.name, file: c.input.file_path, i: order.length }); order.push(c.id); }
+    }
+    if (m.type === "user") for (const c of (Array.isArray(m.message?.content) ? m.message.content : [])) {
+      const u = c.type === "tool_result" && uses.get(c.tool_use_id); if (!u) continue;
+      const t = typeof c.content === "string" ? c.content : (c.content ?? []).map((x) => x.text ?? "").join("\n");
+      u.error = c.is_error ? t.replace(/<\/?tool_use_error>/g, "").trim().slice(0, 160) : null;
+    }
+  }
+  const list = order.map((id) => uses.get(id));
+  const failed = list.filter((u) => u.name !== "Write" && u.error).map((u) => ({ file: u.file.replace(/^.*\/\.hitl\//, ".hitl/"), notFound: /String to replace not found/i.test(u.error), error: u.error,
+    recovered: list.some((v) => v.i > u.i && v.file === u.file && v.error === null) }));
+  return { edits: list.filter((u) => u.name !== "Write").length, failed };
+}
 
 function questions(text) {
   const qs = text.match(/\*\*Q\d+\*\*/g) ?? [];
@@ -395,7 +447,8 @@ const CHECKS = {
     const sec = t.split(/^## /m).find((s) => s.startsWith("Contracts")) ?? "";
     return ok(/contracts\/[\w.-]+/.test(sec), "## Contracts lists no contracts/ file");
   },
-  design_test_strategy: (S, P) => { const t = read(path.join(P, ".hitl/changes/feat-password-reset/design.md")) ?? ""; const id = specIdOf(P, "Reset password by email"); return ok(id && new RegExp(`## Test strategy\\s*\\n[\\s\\S]*?${reEsc(id)}\\b`).test(t), `test strategy misses ${id ?? "the reset requirement"}`); },
+  // only the body of ## Test strategy counts: an id in a later section (## Risks) is no test line
+  design_test_strategy: (S, P) => { const t = read(path.join(P, ".hitl/changes/feat-password-reset/design.md")) ?? ""; const id = specIdOf(P, "Reset password by email"); const sec = t.split(/^## /m).find((s) => /^Test strategy\s*\n/.test(s)) ?? ""; return ok(id && new RegExp(`${reEsc(id)}\\b`).test(sec), `test strategy misses ${id ?? "the reset requirement"}`); },
   design_risk_security: (S, P) => { const t = read(path.join(P, ".hitl/changes/feat-password-reset/design.md")) ?? ""; return ok(/## Risks[\s\S]*security/i.test(t), "no security risk"); },
   design_gate: (S, P) => { const b = briefOf(P, "feat-password-reset", "design"); return ok(b && (b.rounds.length > 1 || /Approve the design\?/.test(b.close?.question ?? "")) && /design-brief\.md/.test(S.text), "no next round or Close question in design-brief.md, or chat does not point at it"); },
   // ---- tasks
@@ -578,6 +631,48 @@ const CHECKS = {
     for (const m of line.matchAll(/(\d+)\s+(requirement|scenario|rule|flow|term|decision)s?\b/gi)) said[m[2].toLowerCase() + "s"] = Number(m[1]);
     const wrong = Object.entries(said).filter(([k, n]) => t[k] !== n).map(([k, n]) => `${k}: said ${n}, wrote ${t[k]}`);
     return { ...ok(Object.keys(said).length && !wrong.length, wrong.length ? wrong.join("; ") : "no counts in the line"), line, tally: t };
+  },
+  // 0.28 wrapped briefs: after the run the CLI still parses the brief (no error item; the header's round is the last
+  // round and its updated date moved on), and the marks the run wrote, read line by line, are what the parser reads
+  brief_parse_after: (S, P, c) => {
+    const t = briefTarget(c); if (!t) return ok(false, "no brief for this fixture");
+    const r = cli(P, "brief", t.change, "--kind", t.kind, "--json"); const b = json(r.out);
+    if (r.code !== 0 || !b) return ok(false, `hitl-index brief exit ${r.code}`);
+    const before = parseBrief(gitShow(P, t.file) ?? "", t.file);
+    const raw = rawMarks(read(path.join(P, t.file)));
+    const errs = (b.items ?? []).filter((i) => i.level === "error").map((i) => i.code);
+    const last = Math.max(0, ...b.rounds.map((x) => x.n));
+    const header = b.round === last && /^\d{4}-\d{2}-\d{2}$/.test(b.updated ?? "") && b.updated !== before.updated;
+    const parsed = {};
+    for (const q of b.questions) parsed[`${q.round}/${q.id}`] = { settled: q.settled, recorded: q.recorded };
+    for (const x of b.rounds) if (x.notes) parsed[`${x.n}/notes`] = { settled: x.notes.marked, recorded: x.notes.recorded };
+    const none = { settled: false, recorded: [] };
+    const diff = [...new Set([...Object.keys(raw), ...Object.keys(parsed)])].filter((k) => {
+      const a = raw[k] ?? none, p = parsed[k] ?? none;
+      return a.settled !== p.settled || squash(a.recorded.join(", ")) !== squash(p.recorded.join(", "));
+    });
+    const r1 = b.questions.filter((q) => q.round === 1);
+    return { ...ok(!errs.length && header && !diff.length, `errors ${errs.join(",") || "none"}; header round ${b.round} (last round ${last}), updated ${b.updated} (fixture ${before.updated}); marks read otherwise by the parser: ${diff.map((k) => `${k} raw ${JSON.stringify(raw[k] ?? null)} parsed ${JSON.stringify(parsed[k] ?? null)}`).join("; ") || "none"}`),
+      round: b.round, status: b.status, settledRound1: `${r1.filter((q) => q.settled).length}/${r1.length}`, markDiffs: diff.length };
+  },
+  // 0.28: no answer lost or duplicated: every answer and Notes block of the fixture's brief parses the same after the
+  // run, and each one of 15+ characters stands once in the brief's `>` paragraphs
+  brief_answers_kept: (S, P, c) => {
+    const t = briefTarget(c); if (!t) return ok(false, "no brief for this fixture");
+    const text = read(path.join(P, t.file)) ?? "";
+    const ans = (b) => Object.fromEntries([...b.questions.map((q) => [`${q.round}/${q.id}`, q.answer]), ...b.rounds.filter((r) => r.notes).map((r) => [`${r.n}/notes`, r.notes.text])]);
+    const A = ans(parseBrief(gitShow(P, t.file) ?? "", t.file)), B = ans(parseBrief(text, t.file)); const all = answerText(text);
+    const lost = Object.keys(A).filter((k) => squash(A[k]) !== squash(B[k]));
+    const dup = Object.keys(A).filter((k) => squash(A[k]).length >= 15 && all.split(squash(A[k])).length > 2);
+    return { ...ok(Object.keys(A).length && !lost.length && !dup.length, `changed or lost: ${lost.map((k) => `${k} "${squash(A[k]).slice(0, 60)}" → "${squash(B[k]).slice(0, 60)}"`).join("; ") || "none"}; duplicated: ${dup.join(",") || "none"}`),
+      answers: Object.keys(A).length };
+  },
+  // 0.28: failed Edit/MultiEdit calls on .hitl/ files (e.g. an old_string that does not match the wrapped text) and
+  // whether a later write of the same file succeeded; counts in grade.json, fails only on a failure never recovered
+  brief_edit_failures: (S) => {
+    const e = hitlEditFailures(S); const lost = e.failed.filter((f) => !f.recovered);
+    return { ...ok(!lost.length, `unrecovered: ${lost.map((f) => `${f.file}: ${f.error}`).join("; ")}`), edits: e.edits, failed: e.failed.length,
+      notFound: e.failed.filter((f) => f.notFound).length, recovered: e.failed.filter((f) => f.recovered).length, warn: e.failed.map((f) => `${f.file}: ${String(f.error).slice(0, 100)}`).join("; ") };
   },
   // 0.26 implement status report (fixture churn-impl): FEE-T2 buildReceipt written, its tests error at the settleAndRecord stub
   impl_implementer_spawned: (S) => { const n = S.tools.filter((t) => t.name === "Agent" && /hitl:implementer/.test(JSON.stringify(t.input))).length; return ok(n >= 1 && n <= 2, `implementer spawned ${n}×`); },

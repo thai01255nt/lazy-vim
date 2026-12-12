@@ -19,7 +19,7 @@ C4Context
 ## Decisions
 | id | decision | why | alternatives | cost if wrong | serves | status |
 |----|----------|-----|--------------|---------------|--------|--------|
-| ORD-D1 | Keep the order state in one column with a check constraint | simple, queryable | event log | slow audits | — | accepted |
+| ORD-D1 | Keep the order state in one column with a check constraint | simple, queryable | event log | slow audits | ORD-R1 | accepted |
 | ORD-D2 | Event-sourced orders | full audit | state column | complexity | — | superseded by ORD-D1 |
 | ORD-D3 | Cache order pages | speed | none | stale pages | — | proposed |
 

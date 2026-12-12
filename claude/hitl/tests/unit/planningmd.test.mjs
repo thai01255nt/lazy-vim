@@ -104,3 +104,13 @@ test("readPlanning resolves tasks-md paths and bare names; missing → null", as
   assert.equal(await readPlanning(root, "none"), null);
   assert.equal(planningRel("x"), ".hitl/planning/x.md");
 });
+
+// 0.28: a requirement or changelog item a formatter wrapped keeps its whole text and its `(status: …)`
+test("a prettier-wrapped planning file parses as the unwrapped one", () => {
+  const plain = "# Export - Planning\n> status: approved | tasks: .hitl/tasks/export.md | updated: 2026-11-01\n\n## Requirements\n- R-1 [must] The user can export every row of the current report to a CSV file that opens in a spreadsheet program without any changes\n- R-2 [should] The export keeps the column order and the column titles that the user sees on screen at the moment of the export (status: deferred)\n\n## Changelog\n- 2026-11-01 Created the planning file for the export feature after the first discussion with the business owner of the reports\n";
+  const wrapped = "# Export - Planning\n\n> status: approved | tasks: .hitl/tasks/export.md | updated: 2026-11-01\n\n## Requirements\n\n- R-1 [must] The user can export every row of the current report to a CSV file that opens in a spreadsheet program\n  without any changes\n- R-2 [should] The export keeps the column order and the column titles that the user sees on screen at the moment of the\n  export (status: deferred)\n\n## Changelog\n\n- 2026-11-01 Created the planning file for the export feature after the first discussion with the business owner of the\n  reports\n";
+  const view = (d) => JSON.parse(JSON.stringify({ r: d.requirements, c: d.changelog, e: d.parseErrors }, (k, v) => (k === "line" ? undefined : v)));
+  const a = parsePlanningMd(plain, "planning/export.md"), b = parsePlanningMd(wrapped, "planning/export.md");
+  assert.deepEqual(view(b), view(a));
+  assert.equal(b.requirements.find((r) => r.id === "R-2").status, "deferred");
+});

@@ -22,8 +22,11 @@ const HR = /^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/;
 /** `**Why**:`, `**Temp**:`, `**Dropped**:` … — a key line of its own. */
 export const BOLD_KEY = /^\*\*[A-Z][\w ]*\*\*:/;
 
+/** A code name a formatter turned into strong emphasis (`X.__init__` → `X.**init**`, CommonMark reads both alike), or
+ *  wrote in backticks: the name again. Only for cells that hold a code name, never for prose. */
+export const unboldIdent = (r) => String(r ?? "").replace(/`/g, "").replace(/\*\*(\w+)\*\*/g, "__$1__");
 /** Index of `re` in `text` at a word start (after whitespace, index > 0) and outside an inline code span, or -1. */
-function findKey(text, re) {
+export function findKey(text, re) {
   const g = new RegExp(re.source, re.flags.includes("g") ? re.flags : `${re.flags}g`);
   for (const m of text.matchAll(g)) {
     const i = m.index;
@@ -102,7 +105,9 @@ export function logicalLines(text, { list = true, quote = false, paragraphs = fa
       if (cur.kind === "quote") {
         const body = QUOTE.test(line) ? line.replace(QUOTE_PREFIX, "").trim() : null;
         const curBody = cur.text.replace(QUOTE_PREFIX, "").trim();
-        if (cur.quoteOpen && body && curBody && !blockStart(body) && !TABLE.test(body)) {
+        // a header meta (`quote` given as a test) never holds a table: `> | key: …` is a field a formatter wrapped to the
+        // line start; with `quote: true` (hashing) a quoted table row stays its own record, so block hashes do not move
+        if (cur.quoteOpen && body && curBody && !blockStart(body) && (!TABLE.test(body) || typeof quote === "function")) {
           cur.segs.push({ at: cur.text.length + 1, line: n });
           cur.text = `${cur.text} ${body}`; cur.endLine = n; splitCur(); return;
         }

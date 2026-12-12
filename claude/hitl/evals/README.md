@@ -16,7 +16,7 @@ supported way to start a case from a fixture project. This runner covers both. C
 | `ab.mjs` | runner: builds fixtures, runs variants, grades, `summary.json`, cost cap, resumable |
 | `regrade.mjs` | re-grade finished runs after editing `grade.mjs` (no new claude calls) |
 | `judge.mjs` | Suite C: blind pairwise LLM judge of plan / design / skeleton outputs, both orders |
-| `fixtures/build.sh` | builds `plan` / `design` / `tasks` / `flow` / `review` projects from `tests/fixtures`, `plan-answered` / `design-answered` (0.14: a brief file whose round 1 is answered, from `fixtures/briefs/`; the next run must record it and append round 2 or Close), and `lua` from `fixtures/lua-app` (skeleton-lua: LuaLS signature probe via `lua-language-server`, `$LUALS` overrides the path), and `churn` / `churn-noted` / `churn-recheck` from `fixtures/churn-app` (0.9 notes and reopen: FEE-T1 done with locked tests, then an open note, then a recheck waiting for reopen), and `churn-waiting` (0.12: churn + a change `feat-report` created `--before feat-fee`, so feat-fee waits), and `churn-overlap` (0.13.1: churn + two unlinked changes `feat-waive` and `feat-report` with tasks on the same `settle`, for `/hitl:overlap`), and `churn-impl` (0.26: churn + FEE-T2 with its tests locked and two stubs, the callee `buildReceipt` and the caller `settleAndRecord`, so `/hitl:implement FEE-T2` writes a status report while the tests still error at the caller) |
+| `fixtures/build.sh` | builds `plan` / `design` / `tasks` / `flow` / `review` projects from `tests/fixtures`, `plan-answered` / `design-answered` (0.14: a brief file whose round 1 is answered, from `fixtures/briefs/`; the next run must record it and append round 2 or Close; 0.28: `plan-answered-wrapped` / `design-answered-wrapped` are the same after prettier rewrapped every `.hitl/**/*.md`, with a `.prettierrc` and a few longer answers), and `lua` from `fixtures/lua-app` (skeleton-lua: LuaLS signature probe via `lua-language-server`, `$LUALS` overrides the path), and `churn` / `churn-noted` / `churn-recheck` from `fixtures/churn-app` (0.9 notes and reopen: FEE-T1 done with locked tests, then an open note, then a recheck waiting for reopen), and `churn-waiting` (0.12: churn + a change `feat-report` created `--before feat-fee`, so feat-fee waits), and `churn-overlap` (0.13.1: churn + two unlinked changes `feat-waive` and `feat-report` with tasks on the same `settle`, for `/hitl:overlap`), and `churn-impl` (0.26: churn + FEE-T2 with its tests locked and two stubs, the callee `buildReceipt` and the caller `settleAndRecord`, so `/hitl:implement FEE-T2` writes a status report while the tests still error at the caller) |
 
 ## Run
 ```sh
@@ -67,6 +67,12 @@ review ≈ $0.8, flow/tickets ≈ $0.25. Judge ≈ $0.1–0.2 per call.
   `findings`, `applied`, `skipped`, `guardOk` and `restored` go into
   `grade.json`. It does not judge the edits: pair the draft
   (`.hitl/.inbox/prose/<id>/<file>.before.md` in the run's `proj/`) with the final file in a blind judge for that.
+- Wrapped briefs (0.28, cases `plan-answered-wrapped`, `design-accept-all-wrapped`, the twins' checks plus three):
+  `brief_parse_after` (`hitl-index brief` still parses the brief, the header's `round` and `updated` moved on, and the
+  marks read line by line match what the parser reads), `brief_answers_kept` (every fixture answer parses the same
+  after the run and stands once) and `brief_edit_failures` (failed Edit calls on `.hitl/` files, `notFound` = "String
+  to replace not found", fails only when no later write of the same file succeeded). The build needs prettier
+  (`$PRETTIER`, default mason's). Some answers are longer than in the twins (`fixtures/briefs/wrapped.json`) so they wrap.
 - Fixtures are small (one change, a 3-file TS app). A check passes on shape, not on deep correctness. Suite C covers
   quality.
 - Triggering varies a little run to run (the model sometimes explores with Bash first, which is denied in the trigger

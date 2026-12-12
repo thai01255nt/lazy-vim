@@ -512,3 +512,102 @@ test("evals (dry): plan-vi passes on a brief round 1 and fails on a chat round; 
   fs.writeFileSync(pr, filled.replace(/(### Q2 [^\n]*\n\n)_Rec:_[^\n]*\n/, "$1"));
   assert.equal(grade(d, root, dchat).design_brief_r1.ok, false);
 });
+
+// ---- evals (dry): design-accept-all — the fixture's test question takes its own Y; the check reads ## Test strategy only
+test("evals (dry): design-answered fixture answers its test question with its own Y; design_test_strategy reads only ## Test strategy", async () => {
+  const { gradeRun } = await import("../../evals/grade.mjs");
+  const { spawnSync } = await import("node:child_process");
+  const os = await import("node:os");
+  const PLUGIN = path.resolve(import.meta.dirname, "../..");
+  // the fixture brief: since 0.20 a test question over a security/concurrency risk is `(needs its own Y)`, so the
+  // accept-all Y alone leaves it carried and design.md has no test strategy to grade
+  const b = parseBrief(fs.readFileSync(path.join(PLUGIN, "evals/fixtures/briefs/feat-password-reset/design-brief.md"), "utf8"));
+  const q6 = b.questions.find((q) => q.id === "Q6");
+  assert.ok(q6.ownY, "Q6 is a (needs its own Y) question");
+  assert.equal(q6.kind, "accept");
+  assert.equal(q6.acceptedByRound ?? false, false, "Q6 is answered by its own Y, not by the accept-all line");
+  const c = JSON.parse(fs.readFileSync(path.join(PLUGIN, "evals/scenarios.json"), "utf8")).cases.find((x) => x.id === "design-accept-all");
+  const proj = fs.mkdtempSync(path.join(os.tmpdir(), "hitl-dts-"));
+  assert.equal(spawnSync("bash", [path.join(PLUGIN, "evals/fixtures/build.sh"), "design-answered", proj]).status, 0);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hitl-grade-"));
+  fs.writeFileSync(path.join(dir, "out.jsonl"), JSON.stringify({ type: "result", result: "", total_cost_usd: 0 }));
+  const dm = path.join(proj, ".hitl/changes/feat-password-reset/design.md");
+  const check = (strategy) => {
+    fs.writeFileSync(dm, `# Design\n\n## Test strategy\n\n${strategy}\n## Risks\n\n- security: PWR-R1 reset links must not leak\n`);
+    return gradeRun({ suite: "behaviour", c, dir, proj, pluginDir: PLUGIN, exit: 0 }).checks.design_test_strategy;
+  };
+  const empty = check("");
+  assert.equal(empty.ok, false, "an id in ## Risks only is no test line");
+  assert.match(empty.why, /misses PWR-R1/);
+  assert.ok(check("- PWR-R1 — auth controller entry — catches a missing email / misses delivery — doubles mail port → fake\n").ok);
+});
+
+// ---- evals (dry): 0.28 wrapped fixtures — the briefs really wrap; brief_parse_after, brief_answers_kept and
+// brief_edit_failures on a simulated run (no claude calls)
+const PRETTIER = process.env.PRETTIER ?? path.join(process.env.HOME ?? "", ".local/share/nvim/mason/bin/prettier");
+test("evals (dry): wrapped fixtures wrap answers, _Rec:_ lines and the header; the wrapped-brief checks pass on a good run and fail on a lost answer line, a merged mark or an old header", { skip: !fs.existsSync(PRETTIER) && "no prettier" }, async () => {
+  const { gradeRun } = await import("../../evals/grade.mjs");
+  const { spawnSync } = await import("node:child_process");
+  const os = await import("node:os");
+  const PLUGIN = path.resolve(import.meta.dirname, "../..");
+  const cases = JSON.parse(fs.readFileSync(path.join(PLUGIN, "evals/scenarios.json"), "utf8")).cases;
+  for (const [id, twin] of [["plan-answered-wrapped", "plan-answered"], ["design-accept-all-wrapped", "design-accept-all"]]) {
+    const c = cases.find((x) => x.id === id), t = cases.find((x) => x.id === twin);
+    assert.equal(c.prompt, t.prompt, `${id}: the twin's prompt`);
+    assert.deepEqual(c.checks.slice(0, t.checks.length), t.checks, `${id}: the twin's checks first`);
+    assert.deepEqual(c.checks.slice(t.checks.length), ["brief_parse_after", "brief_answers_kept", "brief_edit_failures"]);
+  }
+  const build = (kind) => {
+    const proj = fs.mkdtempSync(path.join(os.tmpdir(), "hitl-wrap-"));
+    const b = spawnSync("bash", [path.join(PLUGIN, "evals/fixtures/build.sh"), kind, proj], { encoding: "utf8", env: { ...process.env, PRETTIER } });
+    assert.equal(b.status, 0, b.stderr);
+    assert.match(fs.readFileSync(path.join(proj, ".prettierrc"), "utf8"), /"proseWrap": "always", "printWidth": 120/);
+    return proj;
+  };
+  // plan: the lengthened answers (briefs/wrapped.json) and the Notes span several `>` lines
+  const pp = build("plan-answered-wrapped");
+  const ptext = fs.readFileSync(path.join(pp, ".hitl/changes/feat-deactivate-account/plan-brief.md"), "utf8");
+  const pb = parseBrief(ptext, "plan-brief.md");
+  assert.match(ptext, /\| updated: 2026-11-19 next: answer\n> the/, "header and next: line joined, then wrapped");
+  assert.ok(pb.questions.filter((q) => q.answer.includes("\n")).length >= 6, "6+ answers span several > lines");
+  assert.match(pb.rounds[0].notes.text, /\n/);
+  assert.equal(pb.questions.find((q) => q.id === "Q6").kind, "text");
+  // design: wrapped _Rec:_ lines and two long answers; then a simulated run
+  const c = cases.find((x) => x.id === "design-accept-all-wrapped");
+  const proj = build(c.fixture);
+  const rel = ".hitl/changes/feat-password-reset/design-brief.md"; const file = path.join(proj, rel);
+  const text = fs.readFileSync(file, "utf8");
+  assert.match(text, /\| updated: 2026-11-19 next: answer/);
+  assert.ok((text.match(/\S _Rec:_ /g) ?? []).length >= 5, "_Rec:_ joined onto its context line");
+  const before = parseBrief(text, rel);
+  assert.ok(before.questions.filter((q) => q.answer.includes("\n")).length >= 2, "two answers span several > lines");
+  assert.ok(before.questions.filter((q) => q.recommended?.length > 120).length >= 5, "wrapped _Rec:_ lines read whole");
+  let n = 0;
+  const good = text.replace("| round: 1 | updated: 2026-11-19", "| round: 1 | updated: 2026-12-13").replace("## Round 1\n", "## Round 1 ✅\n")
+    .replace(/(### Q\d+[^\n]*\n[\s\S]*?\n>[^\n]*(?:\n>[^\n]*)*\n)/g, (m) => `${m}\n→ recorded: PWR-D${++n}\n`);
+  assert.equal(n, 8);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hitl-grade-"));
+  const edit = (id) => ({ type: "assistant", message: { content: [{ type: "tool_use", id, name: "Edit", input: { file_path: file, old_string: "x", new_string: "y" } }] } });
+  const res = (id, err) => ({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, is_error: !!err, content: err || "ok" }] } });
+  const stream = (...m) => fs.writeFileSync(path.join(dir, "out.jsonl"), [...m, { type: "result", result: "", total_cost_usd: 0 }].map((x) => JSON.stringify(x)).join("\n"));
+  const grade = () => gradeRun({ suite: "behaviour", c, dir, proj, pluginDir: PLUGIN, exit: 0 }).checks;
+  fs.writeFileSync(file, good);
+  stream(edit("e1"), res("e1", "<tool_use_error>String to replace not found in file.\nString: x</tool_use_error>"), edit("e2"), res("e2"));
+  let g = grade();
+  assert.ok(g.brief_parse_after.ok, g.brief_parse_after.why);
+  assert.ok(g.brief_answers_kept.ok, g.brief_answers_kept.why);
+  assert.deepEqual([g.brief_edit_failures.ok, g.brief_edit_failures.edits, g.brief_edit_failures.failed, g.brief_edit_failures.notFound, g.brief_edit_failures.recovered], [true, 2, 1, 1, 1]);
+  stream(edit("e1"), res("e1", "<tool_use_error>String to replace not found in file.</tool_use_error>"));
+  assert.equal(grade().brief_edit_failures.ok, false, "a failed edit with no later write of the file");
+  // the second line of the wrapped Q8 answer dropped
+  const q8 = before.questions.find((q) => q.id === "Q8").answer.split("\n");
+  fs.writeFileSync(file, good.replace(`\n> ${q8[1]}\n`, "\n"));
+  g = grade(); assert.equal(g.brief_answers_kept.ok, false); assert.match(g.brief_answers_kept.why, /1\/Q8/);
+  // a mark merged into the answer (`> … went. → recorded: PWR-D8`): the parser reads it, a line-by-line read does not
+  fs.writeFileSync(file, good.replace(/(\n> [^\n]*)\n\n→ recorded: PWR-D8\n/, "$1 → recorded: PWR-D8\n"));
+  g = grade(); assert.equal(g.brief_parse_after.ok, false); assert.match(g.brief_parse_after.why, /1\/Q8 raw/);
+  assert.ok(g.brief_answers_kept.ok, g.brief_answers_kept.why);
+  // the header left as the fixture wrote it
+  fs.writeFileSync(file, good.replace("updated: 2026-12-13", "updated: 2026-11-19"));
+  assert.equal(grade().brief_parse_after.ok, false);
+});

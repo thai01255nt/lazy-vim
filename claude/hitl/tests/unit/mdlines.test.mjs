@@ -10,7 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { logicalLines, rewriteLogical } from "../../scripts/lib/mdlines.mjs";
-import { parseDelta, parseGlossary, canonicalBlock, lineCanonicalBlock, blockHash, lineBlockHash, legacyBlockHash, hashMatches, strongStars } from "../../scripts/lib/specmd.mjs";
+import { parseDelta, parseGlossary, parseProposal, parseDesign, canonicalBlock, lineCanonicalBlock, blockHash, lineBlockHash, legacyBlockHash, hashMatches, strongStars } from "../../scripts/lib/specmd.mjs";
 import { parseTasksMd } from "../../scripts/lib/tasksmd.mjs";
 import { parseNotes } from "../../scripts/lib/notes.mjs";
 import { parseBrief } from "../../scripts/lib/brief.mjs";
@@ -187,4 +187,51 @@ test("writers on wrapped files: synctags status/checkboxes and the brief header 
   const q = pp.questions.find((x) => x.id === "Q3");
   const done = parseBrief(markApproved(put, q, "2026-12-31"), "x");
   assert.deepEqual([done.status, done.updated, done.set, done.refs.length], ["done", "2026-12-31", "abcdef123456", 6]);
+});
+
+// 0.28: prettier may wrap a header meta so that a continuation line starts with `|` (`> | round: 2 …`); in a header
+// (quote given as a test) that line is still part of the meta, while a quoted table row stays a table when hashing
+test("a header meta continuation that starts with `> |` stays part of the header (status, round, updated)", () => {
+  const id = "feat-" + "x".repeat(58);
+  const text = `# Tasks brief — ${id}\n\n> change: ${id} | key: FDAG | kind: tasks | set: 1234567890ab\n> | status: open | round: 2 | updated: 2026-12-12 next: run /hitl:tasks\n> ${id}\n\n## Round 2\n\n## Approve? (needs its own Y)\n\n> Y\n`;
+  const recs = logicalLines(text, { quote: (t) => /^>\s*change\s*:/.test(t) });
+  assert.match(recs.find((r) => r.kind === "quote").text, /\| round: 2 \| updated: 2026-12-12 next: run \/hitl:tasks feat-x+$/, "one header record");
+  const b = parseBrief(text, "x");
+  assert.deepEqual([b.status, b.round, b.updated, b.set], ["open", 2, "2026-12-12", "1234567890ab"]);
+  const q = b.questions.find((x) => x.ownY === "approve");
+  const out = markApproved(text, q, "2026-12-31");
+  const done = parseBrief(out, "x");
+  assert.deepEqual([done.status, done.round, done.updated], ["done", 2, "2026-12-31"]);
+  assert.match(out, /^> change: .* \| status: done \| round: 2 \| updated: 2026-12-31$/m, "the header is one line again");
+  // hashing reads quotes with `quote: true`: a quoted table row is not joined onto the line above
+  const tbl = logicalLines("> a note\n> | a | b |\n> | - | - |\n", { quote: true });
+  assert.deepEqual(tbl.map((r) => r.kind), ["quote", "quote", "quote", "blank"]);
+});
+
+// 0.28: a mark or `_Disc:_` written right under a `>` answer (no blank line) is merged into the answer by prettier;
+// parseBrief cuts it off again (tests/unit/brief-merged.test.mjs has the unit cases)
+test("wrapped brief with marks merged into the answers parses as the plain one", () => {
+  const [a, b] = both("merged-marks-brief.md");
+  const view = (t) => { const x = parseBrief(t, "x/plan-brief.md");
+    return { counts: x.counts, rounds: x.rounds.map((r) => [r.n, r.done]),
+      qs: x.questions.map((q) => [q.id, q.answer.replace(/\s+/g, " "), q.kind, q.recorded, q.discussed, q.recommended, q.carried, q.pending]) }; };
+  assert.deepEqual(view(b), view(a));
+  assert.deepEqual(view(b).qs.find((q) => q[0] === "Q3"), ["Q3", "Y", "accept", ["FX-R3"], false, null, null, false]);
+});
+
+// 0.28: proposal.md / design.md: the `> change:` meta and the Deferred / Open questions / Contracts items as logical lines
+test("wrapped proposal and design: meta (updated, before), deferred, forced and contract boundary parse as unwrapped", () => {
+  const strip = (d) => { const x = { ...d }; delete x.items; delete x.file; delete x.sections; return JSON.parse(JSON.stringify(x, (k, v) => (k === "line" ? undefined : v))); };
+  const [pa, pb] = both("proposal.md");
+  const A = parseProposal(pa, "proposal.md"), B = parseProposal(pb, "proposal.md");
+  assert.deepEqual(strip(B), strip(A));
+  assert.deepEqual([B.updated, B.before, B.deferred[0].slice(-27), B.forced], ["2026-12-12", ["feat-password-reset", "feat-export-csv"],
+    "grace period ends and keep.", ["Should the grace period be configurable per tenant or fixed for everyone across all tenants for the first release? 💡 Forced: fixed 30 days"]]);
+  // a wrap that puts `| before:` at the start of a `>` line (a long change id)
+  const C = parseProposal(pa.replace(" | before: feat-password-reset", "\n> | before: feat-password-reset"), "proposal.md");
+  assert.deepEqual([C.status, C.updated, C.before], ["approved", "2026-12-12", ["feat-password-reset", "feat-export-csv"]]);
+  const [da, db] = both("design.md");
+  const D = parseDesign(da, "design.md"), E = parseDesign(db, "design.md");
+  assert.deepEqual([E.status, E.updated, E.contracts.map((c) => c.boundary)], [D.status, D.updated, D.contracts.map((c) => c.boundary)]);
+  assert.match(E.contracts[0].boundary, /including the grace period$/);
 });

@@ -13,6 +13,7 @@
 //   none!: <reason>                 0.20 human override of that refusal (the human writes or approves it on its own Y):
 //   manual!: <check> — <reason>     a warning TEST_PLAN_NONE_RISK_OVERRIDE instead of the error; the reason is required
 // A row without a `test` cell (tables written before 0.16, 5 columns) reads as `new` with no defect named.
+import { unboldIdent } from "./mdlines.mjs";
 import { AC_ID_RE } from "./specids.mjs";
 
 export const TEST_DECISIONS = ["new", "rewrite", "shared", "covered", "none", "manual"];
@@ -264,7 +265,7 @@ export function auditTests({ index, lock = {}, state = {}, tasks = [] }, scope =
       const t = taskById.get(taskOfAc(a));
       const row = t && rowsOf(t, a).find((r) => (r.test || "new") === "new" && r.seam && cellValue(r.seam));
       if (!row) continue;
-      const seam = cellValue(row.seam).replace(/`/g, "").replace(/\s*\(.*$/, "").trim();
+      const seam = unboldIdent(cellValue(row.seam)).replace(/\s*\(.*$/, "").trim();
       const covers = (s.test?.coversResolved || []).map((c) => S[c]?.name || c.split("#").pop());
       if (seam && covers.length && !covers.some((n) => n === seam || n.endsWith(`.${seam}`) || seam.endsWith(`.${n}`))) add("OFF_SEAM", "info", s, `enters at ${covers.join(", ")}, not at the row's seam ${seam}`);
     }

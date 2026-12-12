@@ -3,6 +3,7 @@
 import { promises as fs } from "node:fs";
 import { basename, isAbsolute, join, relative, sep } from "node:path";
 import { HITL_PREFIX } from "./paths.mjs";
+import { logicalLines } from "./mdlines.mjs";
 
 const RX = {
   title: /^# (.+?) - Planning$/,
@@ -37,7 +38,8 @@ export function parsePlanningMd(text, file) {
   const err = (section, line, message) => doc.parseErrors.push({ section, line, message });
   let section = null; let header = null; let metaSeen = false;
   const seenR = new Set(); const seenD = new Set();
-  for (const raw of String(text ?? "").split(/\r?\n/)) {
+  // 0.28: logical lines, so a requirement or changelog item a formatter wrapped keeps its text and `(status: …)`
+  for (const { text: raw } of logicalLines(text, { list: true, quote: (t) => /^>\s*status:/.test(t) })) {
     const line = raw.replace(/\s+$/, "");
     let m;
     if (doc.title === null && (m = line.match(RX.title))) { doc.title = m[1].trim(); continue; }

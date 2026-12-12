@@ -174,6 +174,28 @@ test("validate: warnings — draft clarification, unlisted contract, biz tokens,
   assert.ok(codes(await validate(big, {}, { record: false }), "warn").includes("CHANGE_TOO_BIG"));
 });
 
+test("validate: DESIGN_DEC_SERVES_NOTHING warns on an accepted decision with an empty serves cell, never errors", async () => {
+  const design = (rows, cols = "| id | decision | why | serves | status |\n|---|---|---|---|---|\n") =>
+    `# Design: x\n> change: feat-password-reset | status: draft\n## Decisions\n${cols}${rows}`;
+  const rows = ["| PWR-D1 | a | b | — | accepted |", "| PWR-D2 | a | b | | accepted |", "| PWR-D3 | a | b | - | superseded by PWR-D5 |",
+    "| PWR-D4 | a | b | — | rejected |", "| PWR-D5 | a | b | LACC-R1 | accepted |"].join("\n") + "\n";
+  const res = await validate(project({ [`${PR}/design.md`]: design(rows) }), {}, { change: "feat-password-reset", record: false });
+  const hits = res.items.filter((i) => i.code === "DESIGN_DEC_SERVES_NOTHING");
+  assert.deepEqual(hits.map((i) => [i.ref, i.level, i.file]), [["PWR-D1", "warn", `${PR}/design.md`], ["PWR-D2", "warn", `${PR}/design.md`]], "accepted rows only");
+  assert.match(hits[0].message, /^PWR-D1 .*serve the requirement\(s\) it carries out, including a REMOVED or MODIFIED one/);
+  assert.equal(res.ok, true, JSON.stringify(res.items.filter((i) => i.level === "error")));
+  // a table without a serves column: accepted rows serve nothing either
+  const noCol = await validate(project({ [`${PR}/design.md`]: design("| PWR-D1 | a | b | accepted |\n", "| id | decision | why | status |\n|---|---|---|---|\n") }), {}, { change: "feat-password-reset", record: false });
+  assert.deepEqual(noCol.items.filter((i) => i.code === "DESIGN_DEC_SERVES_NOTHING").map((i) => i.ref), ["PWR-D1"]);
+  // the fixture's decisions all serve something
+  assert.ok(!codes(await validate(project(), {}, { record: false })).includes("DESIGN_DEC_SERVES_NOTHING"));
+  // a change without a spec delta has nothing to serve: no warning
+  const none = proposal("refactor-x", "").replace("| capability | change | requirements |\n|---|---|---|\n", "none (no behaviour change)\n");
+  const rf = await validate(project({ ".hitl/changes": null, ".hitl/archive": null, ".hitl/changes/refactor-x/proposal.md": none,
+    ".hitl/changes/refactor-x/design.md": "# Design: x\n> change: refactor-x | status: draft\n## Decisions\n| id | decision | why | serves | status |\n|---|---|---|---|---|\n| RFX-D1 | a | b | — | accepted |\n" }), {}, { record: false });
+  assert.ok(!codes(rf).includes("DESIGN_DEC_SERVES_NOTHING"), JSON.stringify(rf.items));
+});
+
 test("validate: none (no behaviour change) is fine for a refactor, not for a feat", async () => {
   const base = { ".hitl/changes": null, ".hitl/archive": null };
   const none = (id) => proposal(id, "").replace("| capability | change | requirements |\n|---|---|---|\n", "none (no behaviour change)\n");

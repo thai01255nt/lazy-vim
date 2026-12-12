@@ -57,11 +57,11 @@ _Rec:_ the request endpoint always answers 202 with the same message; an expired
 
 >
 
-### Q6 [D] At which boundaries do we test, and which test doubles are acceptable?
+### Q6 [D] At which boundaries do we test, and which test doubles are acceptable? (needs its own Y)
 
-_Rec:_ HTTP endpoint tests per requirement through the auth controller, with a fake mail port and an in-memory token store; a fixed clock for the 30-minute rule.
+_Rec:_ HTTP endpoint tests per requirement through the auth controller, with a fake mail port and an in-memory token store; a fixed clock for the 30-minute rule. The risks name security and concurrency (Q7), so `/hitl:tasks` refuses `none:` and `manual:` test plans on these tasks (`TEST_PLAN_NONE_RISK`).
 
->
+> Y
 
 ### Q7 [D] Which risk areas need care?
 

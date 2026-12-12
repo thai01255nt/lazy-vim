@@ -428,6 +428,9 @@ export function validateChange({ change: ch, living, others = [], config = {}, k
       push("error", "DELTA_KEY_MISMATCH", ch.design.file, dec.id, dec.line, `decision ${dec.id} does not use the change key ${ckey} (${ckey}-D<n>; hitl-index spec next-id ${ch.id} --kind D)`);
     for (const dec of ch.design.decisions) for (const s of dec.serves) if (!view.ids.has(s) || parseId(s)?.kind === "S")
       push("error", "DESIGN_SERVES_UNKNOWN", ch.design.file, dec.id, dec.line, `${dec.id} serves ${s}, which is not a requirement or rule in the change's spec view`);
+    // an accepted decision with an empty serves cell traces to nothing (a change without a spec delta has nothing to serve)
+    if (hasDelta) for (const dec of ch.design.decisions) if (dec.status === "accepted" && !dec.serves.length)
+      push("warn", "DESIGN_DEC_SERVES_NOTHING", ch.design.file, dec.id, dec.line, `${dec.id} is accepted but its serves column is empty: a decision should serve the requirement(s) it carries out, including a REMOVED or MODIFIED one`);
     const listed = new Set(ch.design.contracts.map((c) => c.file));
     for (const c of ch.design.contracts) if (!ch.contracts.includes(c.file)) push("error", "CONTRACT_MISSING", ch.design.file, c.file, c.line, `${c.file} is listed in ## Contracts but does not exist`);
     for (const f of ch.contracts) if (!listed.has(f)) push("warn", "CONTRACT_UNLISTED", `${ch.dir}/${f}`, f, null, `${f} is not listed in design.md ## Contracts`);

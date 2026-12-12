@@ -4,7 +4,7 @@
 // unknown lines are ignored, a missing header falls back to the file name and the round headings.
 import { join } from "node:path";
 import { readText } from "./fsutil.mjs";
-import { logicalLines } from "./mdlines.mjs";
+import { logicalLines, findKey, unboldIdent } from "./mdlines.mjs";
 
 export const BRIEF_SCHEMA = "hitl.brief/1";
 export const BRIEF_KINDS = ["plan", "design", "amend", "tasks"];
@@ -83,11 +83,51 @@ export const BRIEF_LINES = {
   split: BRIEF_SPLIT,
   splitFor: (t) => (MARK_START.test(t) ? [] : /^(?:_Disc:_|💬)/.test(t) ? DISC_SPLIT : BRIEF_SPLIT),
 };
+// A mark or `_Disc:_` written right under a `>` answer (no blank line) is a lazy continuation for markdown; prettier with
+// proseWrap always joins it into the answer paragraph (`> Y → recorded: FX-R3`, `> Why? _Disc:_ … _Rec:_ CSV only.`).
+// Split such a tail off again: `_Disc:_`/`💬` anywhere at a word start, or a mark of interview.md §6 that runs to the end
+// of the quote paragraph (anchored, so an arrow inside a user's sentence stays part of the answer).
+const TAIL_DISC = /(?:_Disc:_|💬)/;
+const TAIL_MARK = /→ (?:recorded:\s*\S.*|carried to Round \d+|parked for design|dropped \(scope changed\)|open question|approved \d{4}-\d{2}-\d{2}|continued in Round \d+|superseded)\s*$/is;
+const TAIL_KEYS = [/_Rec:_/, /💡\s*(?:\*\*)?(?:My\s+)?Recommend(?:ed|ation)/i, /→ (?:recorded|carried to Round|parked|dropped|open question|approved|continued in Round|superseded)\b/i];
+const isHeadQuote = (t) => /^\s{0,3}>\s*(?:change|quick|next)\s*:/i.test(t);
+/** recs with every quote paragraph whose tail is Claude's (a merged mark or discussion) cut back into answer + key records. */
+function unmergeQuoteTails(recs) {
+  const out = [];
+  for (let i = 0; i < recs.length;) {
+    if (recs[i].kind !== "quote" || isHeadQuote(recs[i].text)) { out.push(recs[i++]); continue; }
+    let j = i; while (j < recs.length && recs[j].kind === "quote" && !isHeadQuote(recs[j].text)) j++;
+    const run = recs.slice(i, j); i = j;
+    const bodies = run.map((r) => r.text.replace(/^\s{0,3}>\s?/, ""));
+    const flat = bodies.join(" ");
+    const starts = []; let off = 0; for (const b of bodies) { starts.push(off); off += b.length + 1; }
+    let at = findKey(flat, TAIL_DISC);
+    if (at < 0) { const m = new RegExp(TAIL_MARK.source, "gis"); for (const x of flat.matchAll(m)) { const k = x.index; if (k > 0 && /\s/.test(flat[k - 1]) && (flat.slice(0, k).match(/`/g) || []).length % 2 === 0) { at = k; break; } } }
+    if (at <= 0) { out.push(...run); continue; }
+    const lineOf = (k) => { let n = 0; for (let x = 0; x < starts.length; x++) if (starts[x] <= k) n = x; return n; };
+    const cut = lineOf(at);
+    run.slice(0, cut).forEach((r) => out.push(r));
+    const head = bodies[cut].slice(0, at - starts[cut]).replace(/\s+$/, "");
+    if (head) out.push({ ...run[cut], text: `> ${head}`, endLine: run[cut].line });
+    // the tail: one key record per `_Disc:_` / `_Rec:_` / mark, each on the physical line it starts on
+    let tail = flat.slice(at); let base = at;
+    for (;;) {
+      let nx = -1; for (const re of TAIL_KEYS) { const k = findKey(tail, re); if (k > 0 && (nx < 0 || k < nx)) nx = k; }
+      const piece = (nx < 0 ? tail : tail.slice(0, nx)).trim();
+      const ln = run[lineOf(base)].line;
+      out.push({ text: piece, line: ln, endLine: ln, kind: "key", merged: true });
+      if (nx < 0) break;
+      base += nx; tail = tail.slice(nx);
+    }
+  }
+  return out;
+}
+
 /** A header value a formatter ran together with what follows (`2026-12-12 2026-12-12`): the date alone. */
 const dateOf = (v) => /^\d{4}-\d{2}-\d{2}\b/.exec(String(v).trim())?.[0] ?? v;
 /** A ref a formatter turned into bold (`X.__init__` → `X.**init**`, CommonMark strong emphasis): its name again; a
  *  ref in backticks (a code name, as `amend start` writes it): the name. */
-const unbold = (r) => r.replace(/`/g, "").replace(/\*\*(\w+)\*\*/g, "__$1__");
+const unbold = unboldIdent;
 
 function metaOf(line) {
   const out = {};
@@ -147,7 +187,7 @@ const newNotes = (round, line) => ({ ...newQuestion(0, "Notes", round, line), id
  */
 export function parseBrief(text, file = null) {
   // HTML comments (template guidance) are not content: blank them, keeping line numbers
-  const recs = logicalLines(String(text ?? "").replace(/\r\n?/g, "\n").replace(/<!--[\s\S]*?-->/g, (m) => m.replace(/[^\n]/g, "")), BRIEF_LINES);
+  const recs = unmergeQuoteTails(logicalLines(String(text ?? "").replace(/\r\n?/g, "\n").replace(/<!--[\s\S]*?-->/g, (m) => m.replace(/[^\n]/g, "")), BRIEF_LINES));
   const out = { schema: BRIEF_SCHEMA, file, kind: null, change: null, key: null, status: null, round: 0, updated: null, title: null,
     description: "", rounds: [], questions: [], close: null, openQuestions: [], counts: null, items: [] };
   const fromFile = /(?:^|\/)(plan|design|tasks)-brief\.md$/.exec(file || "");
@@ -232,7 +272,7 @@ export function parseBrief(text, file = null) {
     }
     if (section === "description") { desc.push(line); continue; }
     // `- <id or test title> — <reason>` (a title may sit in backticks)
-    if (section === "unchanged") { const m = /^\s*-\s+(?:`([^`]+)`|(.+?))(?:\s+[—–]\s+(.*))?\s*$/.exec(line); if (m) out.unchanged.push({ id: (m[1] ?? m[2]).trim(), reason: (m[3] || "").trim() }); continue; }
+    if (section === "unchanged") { const m = /^\s*-\s+(?:`([^`]+)`|(.+?))(?:\s+[—–]\s+(.*))?\s*$/.exec(line); if (m) out.unchanged.push({ id: unbold((m[1] ?? m[2]).trim()), reason: (m[3] || "").trim() }); continue; }
     if (section === "open") { const m = /^\s*-\s*(?:\[[ x]\]\s*)?(Q\d+)\b\s*(.*)$/.exec(line); if (m) out.openQuestions.push({ id: m[1], text: m[2].trim() }); continue; }
     if (section === "close") {
       // `### <question>` items (overlap findings `O1…`, then the approve / gap question last), each with `>` lines;
@@ -261,7 +301,11 @@ export function parseBrief(text, file = null) {
         continue;
       }
       // 0.27: a bullet title a formatter wrapped: its `(needs its own Y)` on a line under it still counts
-      if (q && !q.ownY && mode === "body" && !q.asks && /^\s+\S/.test(line) && OWN_Y.test(line)) q.ownY = "other";
+      // (0.28: tested on the title joined with its wrapped lines, so a `(needs its` / `own Y)` split counts too)
+      if (q && mode === "body" && !q.asks && /^\s+\S/.test(line)) {
+        q.wrapped = `${q.wrapped ?? q.title} ${line.trim()}`;
+        if (!q.ownY && OWN_Y.test(q.wrapped)) q.ownY = "other";
+      }
       if (q) questionLine(line);
       continue;
     }
@@ -354,7 +398,7 @@ export function parseBrief(text, file = null) {
   const roundOf = new Map(out.rounds.map((r) => [r.n, r]));
   for (const x of out.questions) {
     x.answer = x.answerLines.map((s) => s.replace(/\s+$/, "")).join("\n").trim();
-    delete x.answerLines;
+    delete x.answerLines; delete x.wrapped;
     x.body = x.body.join("\n");
     x.kind = answerKind(x.answer);
     const r = roundOf.get(x.round);

@@ -74,9 +74,9 @@ export function scanLines(text) {
 // 0.27: the key lines of a block read as logical lines (lib/mdlines.mjs). A formatter that wraps prose continues a long
 // `Fit:`/`Changed:`/`Reason:` on the next line, and joins a key line that sits right under a paragraph or a list item
 // onto it (`… SHALL respond. Quality: reliability`, `- THEN … Changed: …`, `definition. _Avoid_: …`).
-const SPEC_KEYS = [/^Quality:/, /^Fit(?: criterion)?:/, /^Rules:/, /^Changed:/, /^Reason:/, /^_Avoid_:/];
+export const SPEC_KEYS = [/^Quality:/, /^Fit(?: criterion)?:/, /^Rules:/, /^Changed:/, /^Reason:/, /^_Avoid_:/];
 // followed by a space, or by the line end when a formatter wrapped right after the key
-const SPEC_SPLIT = [/Quality:(?=\s|$)/, /Fit(?: criterion)?:(?=\s|$)/, /Rules:(?=\s|$)/, /Changed:(?=\s|$)/, /Reason:(?=\s|$)/, /_Avoid_:(?=\s|$)/];
+export const SPEC_SPLIT = [/Quality:(?=\s|$)/, /Fit(?: criterion)?:(?=\s|$)/, /Rules:(?=\s|$)/, /Changed:(?=\s|$)/, /Reason:(?=\s|$)/, /_Avoid_:(?=\s|$)/];
 /** Index of the first split key in `s` at or after `from` (after a space, outside a code span), or -1. */
 function splitAt(s, from) {
   let best = -1;
@@ -519,6 +519,12 @@ export function parseGlossary(text, file, { delta = false } = {}) {
 }
 
 // ---------------------------------------------------------------- proposal
+/** 0.28: proposal.md / design.md read as logical lines where a record matters: the `> change:` meta (a formatter
+ *  wraps a long one, maybe with `| key:` at a line start) and list items (Deferred, Open questions, Contracts).
+ *  Map: physical start line -> joined text. */
+const docRecords = (text) => new Map(logicalLines(text, { list: true, quote: (t) => /^>\s*change\s*:/i.test(t) })
+  .filter((r) => r.kind === "quote" || r.kind === "list").map((r) => [r.line, r.text]));
+const joinedAt = (J, L) => J.get(L.n) ?? L.text;
 export const PROPOSAL_REQUIRED = ["Why", "What changes", "Capabilities", "Artifacts"];
 
 function sectionsOf(lines) {
@@ -539,8 +545,10 @@ export function parseProposal(text, file) {
     noBehaviourChange: false, artifacts: [], deferred: [], clarifications: findClarifications(text), items: [], before: [] };
   const add = item(doc.items, file);
   const lines = scanLines(text);
-  for (const L of lines) {
-    if (L.fenced) continue;
+  const J = docRecords(text);
+  for (const L0 of lines) {
+    if (L0.fenced) continue;
+    const L = { ...L0, text: joinedAt(J, L0) };
     let m;
     if (doc.title === null && (m = L.text.match(RX.title))) doc.title = m[1].trim();
     else if (!doc.change && (m = L.text.match(/^> change: (\S+)/))) {
@@ -588,10 +596,10 @@ export function parseProposal(text, file) {
     }
   }
   const def = secs.get("Deferred");
-  if (def) for (const L of def.lines) if (!L.fenced && /^- \S/.test(L.text)) doc.deferred.push(L.text.slice(2).trim());
+  if (def) for (const L of def.lines) if (!L.fenced && /^- \S/.test(L.text)) doc.deferred.push(joinedAt(J, L).slice(2).trim());
   doc.coverage = parseCoverage(secs.get("Coverage"));
   const oq = secs.get("Open questions");
-  doc.forced = oq ? oq.lines.filter((L) => !L.fenced && /💡 Forced:|_Forced:_/.test(L.text)).map((L) => L.text.replace(/^[-*]\s*(\[[ x]\]\s*)?/, "").trim()) : [];
+  doc.forced = oq ? oq.lines.filter((L) => !L.fenced && J.has(L.n) && /💡 Forced:|_Forced:_/.test(joinedAt(J, L))).map((L) => joinedAt(J, L).replace(/^[-*]\s*(\[[ x]\]\s*)?/, "").trim()) : [];
   return doc;
 }
 
@@ -627,8 +635,10 @@ export function parseDesign(text, file) {
   const doc = { file, title: null, change: null, status: null, updated: null, decisions: [], contracts: [], sections: {}, items: [] };
   const add = item(doc.items, file);
   const lines = scanLines(text);
-  for (const L of lines) {
-    if (L.fenced) continue;
+  const J = docRecords(text);
+  for (const L0 of lines) {
+    if (L0.fenced) continue;
+    const L = { ...L0, text: joinedAt(J, L0) };
     let m;
     if (doc.title === null && (m = L.text.match(RX.title))) doc.title = m[1].replace(/^Design:\s*/, "").trim();
     else if (!doc.change && (m = L.text.match(/^> change: (\S+)/))) {
@@ -689,7 +699,7 @@ export function parseDesign(text, file) {
   }
   const con = secs.get("Contracts");
   if (con) for (const L of con.lines) {
-    const m = !L.fenced && L.text.match(/^- (contracts\/\S+)(?:\s+(?:—|–|--|-)\s+(.*))?$/);
+    const m = !L.fenced && joinedAt(J, L).match(/^- (contracts\/\S+)(?:\s+(?:—|–|--|-)\s+(.*))?$/);
     if (m) doc.contracts.push({ file: m[1], boundary: m[2]?.trim() ?? null, line: L.n });
   }
   return doc;

@@ -16,6 +16,7 @@ import { parseProposal, parseDelta, parseLivingSpec, parseDesign, parseGlossary,
 import { parseTasksMd } from "../../scripts/lib/tasksmd.mjs";
 import { parseNotes } from "../../scripts/lib/notes.mjs";
 import { parseBrief } from "../../scripts/lib/brief.mjs";
+import { markApproved, approveQuestion } from "../../scripts/lib/tasksbrief.mjs";
 import { tidyMarkdown } from "../../scripts/lib/mdstyle.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -102,9 +103,10 @@ _Rec:_ CSV only.
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hitl-prettier-"));
   const fmt = (t) => { fs.writeFileSync(path.join(tmp, "plan-brief.md"), t); execFileSync(PRETTIER, ["--write", "--no-config", ...style.flags, "plan-brief.md"], { cwd: tmp, stdio: "ignore" }); return fs.readFileSync(path.join(tmp, "plan-brief.md"), "utf8"); };
   if (style.flags.length) {
-    // wrap-always joins a mark written right under an answer into the answer's paragraph (`> admins → recorded: …`):
-    // not read back. The documented form (a blank line before every mark) is.
+    // wrap-always joins a mark written right under an answer into the answer's paragraph (`> admins → recorded: …`);
+    // 0.28: parseBrief cuts it off again. The documented form (a blank line before every mark) is read back too.
     assert.match(fmt(text), /^> admins and accountants → recorded: FA-R1$/m);
+    assert.deepEqual(norm(parseBrief(fmt(text))), norm(parseBrief(text)));
     assert.deepEqual(norm(parseBrief(fmt(tidyMarkdown(text)))), norm(parseBrief(text)));
     return;
   }
@@ -145,4 +147,20 @@ test("files the CLI writes (living spec + glossary after merge, notes.md, the am
   const files = [".hitl/specs/accounts/spec.md", ".hitl/specs/GLOSSARY.md", ".hitl/changes/feat-password-reset/notes.md", ".hitl/changes/feat-password-reset/amend-PWR-A1-brief.md"];
   const r = spawnSync(PRETTIER, ["--check", "--no-config", "--ignore-path", "", ...files], { cwd: root, encoding: "utf8" });
   assert.equal(r.status, 0, r.stdout + r.stderr);
+});
+
+// 0.28: the brief `tasks approve` writes (blank line, `→ approved <date>`, header `status: done`) stays approved after a
+// wrap-always prettier pass, also with a change id long enough to wrap the header meta
+test("markApproved → prettier --prose-wrap always → parseBrief: still done, the mark still recorded", { skip }, () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hitl-prettier-"));
+  const fmt = (t) => { fs.writeFileSync(path.join(tmp, "tasks-brief.md"), t); execFileSync(PRETTIER, ["--write", "--no-config", ...STYLES[1].flags, "tasks-brief.md"], { cwd: tmp, stdio: "ignore" }); return fs.readFileSync(path.join(tmp, "tasks-brief.md"), "utf8"); };
+  for (const id of ["feat-x", "feat-deactivate-account-with-a-grace-period-and-reactivation"]) {
+    const text = `# Tasks brief — ${id}\n\n> change: ${id} | key: FX | kind: tasks | set: 1234567890ab | status: open | round: 2 | updated: 2026-12-12\n> next: read the list, change anything in Notes (or edit tasks.md directly), then Y at the end and run /hitl:tasks ${id}\n\n## Round 2\n\n## Tasks (1) — in build order\n\n| # | Task |\n| --- | --- |\n| 1 | FX-T1 |\n\n## Notes — change risk, order, prio, add/drop/merge tasks\n\n>\n\n## Approve? (needs its own Y)\n\n> Y\n`;
+    const q = approveQuestion(parseBrief(text, "x/tasks-brief.md"));
+    const out = fmt(markApproved(text, q, "2026-12-31"));
+    const b = parseBrief(out, "x/tasks-brief.md");
+    const a = b.questions.find((x) => x.ownY === "approve");
+    assert.deepEqual([b.status, b.round, b.updated, b.set], ["done", 2, "2026-12-31", "1234567890ab"], id);
+    assert.deepEqual([a.answer, a.kind, a.recorded], ["Y", "accept", ["approved 2026-12-31"]], id);
+  }
 });

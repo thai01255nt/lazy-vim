@@ -7,6 +7,7 @@ import { readJson, exists } from "./fsutil.mjs";
 import { matchGlob } from "./glob.mjs";
 import { LANGS, GENERIC_EXT, GENERIC_FILES } from "./adapters/langs.mjs";
 import { CONFIG_REL, HITL_PREFIX } from "./paths.mjs";
+import { detectFormatters } from "./format.mjs";
 
 export const PLUGIN_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 export { CONFIG_REL };
@@ -29,7 +30,11 @@ export const DEFAULTS = Object.freeze({
   extraTestGlobs: [],
   adapters: { ts: "auto", py: "py-ast" },
   customAdapters: {},
-  commands: { test: { ts: null, py: null }, lint: null, typecheck: null, mutation: { ts: null, py: null } },
+  // 0.28 format: the post-edit hook formats each file Claude writes before hitl hashes it (scripts/lib/format.mjs).
+  // "auto" = the formatter the project's own config declares (prettier, biome, ruff format, black, stylua, gofmt);
+  // {glob: "cmd {file}"} = explicit; false = off
+  commands: { test: { ts: null, py: null }, lint: null, typecheck: null, mutation: { ts: null, py: null }, format: "auto" },
+  formatTimeoutMs: 10000,
   review: { confidenceThreshold: 80, maxFixRounds: 2 },
   risk: { securityPaths: ["**/auth/**", "**/security/**", "**/crypto/**", "**/payment*/**"], corePaths: [], fanInThreshold: 5, bodyLinesThreshold: 60, weights: {} },
   // 0.16: "high" = required for high-risk tasks when a mutation command is configured; true = always; false = never
@@ -209,8 +214,12 @@ export async function detectCommands(root) {
   // solution-style tsconfig (`files: []` + `references`): `tsc -p .` checks nothing, so use build mode
   let tsRaw = ""; try { tsRaw = readFileSync(join(root, "tsconfig.json"), "utf8"); } catch { /* none */ }
   const solution = /"references"\s*:/.test(tsRaw) && /"files"\s*:\s*\[\s*\]/.test(tsRaw);
+  // 0.28: the formatters the project declares; none → commands.format stays "auto" (detected again at hook time)
+  const format = detectFormatters(root);
   return {
     detected: { ts: { runner: ts.runner, confidence: ts.confidence }, py: { runner: py.runner, confidence: py.confidence } },
-    commands: { test: { ts: ts.cmd, py: py.cmd }, lint: pkg?.scripts?.lint ? "npm run lint" : null, typecheck: typescript ? (solution ? "npx tsc -b --noEmit" : "npx tsc --noEmit -p .") : null },
+    commands: { test: { ts: ts.cmd, py: py.cmd }, lint: pkg?.scripts?.lint ? "npm run lint" : null, typecheck: typescript ? (solution ? "npx tsc -b --noEmit" : "npx tsc --noEmit -p .") : null,
+      ...(format.length ? { format: Object.fromEntries(format.map((f) => [f.glob, f.cmd])) } : {}) },
+    format,
   };
 }

@@ -1,0 +1,38 @@
+{
+ ".hitl/changes/feat-deactivate-account/plan-brief.md": [
+  [
+   "> Tài khoản lừa đảo hoặc spam vẫn đăng nhập được; nhân viên hỗ trợ phải nhờ dev sửa dữ liệu, mất cả ngày.",
+   "> Tài khoản lừa đảo hoặc spam vẫn đăng nhập được và tiếp tục gửi tin rác cho người dùng khác; nhân viên hỗ trợ phải mở ticket nhờ dev sửa thẳng dữ liệu, thường mất cả ngày, và trong lúc chờ thì khách hàng vẫn bị làm phiền."
+  ],
+  [
+   "> Nhân viên hỗ trợ và admin. Không ai được tự vô hiệu hoá tài khoản admin.",
+   "> Nhân viên hỗ trợ và admin được vô hiệu hoá tài khoản của người dùng thường. Không ai được vô hiệu hoá tài khoản admin bằng chức năng này, kể cả một admin khác hay chính admin đó."
+  ],
+  [
+   "> Tài khoản có trạng thái đang hoạt động / bị vô hiệu hoá. Giữ lý do, ai làm và lúc nào. Không xoá dữ liệu.",
+   "> Tài khoản có trạng thái đang hoạt động / bị vô hiệu hoá. Với mỗi lần vô hiệu hoá và mỗi lần kích hoạt lại, giữ lý do, ai làm và lúc nào, để sau này tra được lịch sử. Không xoá dữ liệu nào của tài khoản."
+  ],
+  [
+   "> Nếu người đó đang đăng nhập thì sao? Có cần đăng xuất họ ngay không?",
+   "> Nếu người đó đang đăng nhập, có khi trên nhiều thiết bị cùng lúc (web và app điện thoại), thì sao? Có cần đăng xuất họ ngay trên mọi thiết bị không, hay họ được dùng tiếp tới khi phiên đăng nhập hết hạn?"
+  ],
+  [
+   "> Có hiệu lực ngay, trong vòng 1 phút.",
+   "> Có hiệu lực ngay: chậm nhất 1 phút kể từ lúc nhân viên hỗ trợ bấm \"Vô hiệu hoá\", trên mọi thiết bị, kể cả lúc hệ thống đang chịu tải cao vào giờ cao điểm buổi tối."
+  ],
+  [
+   "> sửa Q3: chỉ admin được kích hoạt lại tài khoản; nhân viên hỗ trợ chỉ vô hiệu hoá.",
+   "> sửa Q3: chỉ admin được kích hoạt lại tài khoản; nhân viên hỗ trợ chỉ vô hiệu hoá. Lý do: kích hoạt lại nhầm một tài khoản lừa đảo gây hại nhiều hơn, nên cần một người có quyền cao hơn xem lại trước."
+  ]
+ ],
+ ".hitl/changes/feat-password-reset/design-brief.md": [
+  [
+   "Node's crypto for tokens (no extra library for randomness or hashing).\n\n>\n",
+   "Node's crypto for tokens (no extra library for randomness or hashing).\n\n> Y, and the same for the tests: no new test library, only node:test with its built-in assert module and hand-written fakes for the mail port and the token store.\n"
+  ],
+  [
+   "remove the remember-me cookie handling in the same release; no feature flag.\n\n>\n",
+   "remove the remember-me cookie handling in the same release; no feature flag.\n\n> Y, one release and no feature flag. Also add one line to the release notes, so support can answer users who ask where the remember-me checkbox on the sign-in page went.\n"
+  ]
+ ]
+}

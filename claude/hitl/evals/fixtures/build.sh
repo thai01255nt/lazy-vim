@@ -12,7 +12,12 @@
 #         tasks-quick-answered = plan + a draft quick file .hitl/tasks/quick-duplicate-email-message.md (key QDEM) and its
 #                   tasks brief, round 1 answered: accept-all Y + Y under "Approve the task set?" (0.21); the round
 #                   snapshot is written by `tasks gate QDEM --write`, so the next /hitl:tasks QDEM approves it
-#         review    ts-app (v0.5 tasks file) driven to "QT-T1 implemented, tests green, skeleton+tests locked"
+#         plan-answered-wrapped / design-answered-wrapped = plan-answered / design-answered after a save in an editor
+#                   with prettier (0.28): a .prettierrc whose *.md override sets proseWrap always + printWidth 120 (as
+#                   real projects do), a few answers made longer (briefs/wrapped.json, these variants only) so they
+#                   span several `>` lines, then every .hitl/**/*.md through `prettier --prose-wrap always
+#                   --print-width 120` ($PRETTIER, default mason's): answers, _Rec:_ lines and the header wrap
+#         review   ts-app (v0.5 tasks file) driven to "QT-T1 implemented, tests green, skeleton+tests locked"
 #         lua       lua-app (pure Lua + LuaLS annotations, busted) with approved change feat-burst-credit, BURST-T1 todo
 #         churn     churn-app (node:test) with approved change feat-fee: FEE-T1 settle done (2 locked tests), FEE-T2 todo
 #         churn-noted   = churn + open note N-1 "the fee is 2, not 1" (refs FEE-R1.S2; touches FEE-T1)
@@ -36,9 +41,22 @@ rm -rf "$dest"; mkdir -p "$dest"
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 # HITL_FIXTURE_SET="k=v k2=v2": config keys set with `hitl-index init --set` before the fixture commit (a case's "set")
 gitc() { for kv in ${HITL_FIXTURE_SET:-}; do (cd "$dest" && CLI init --set "$kv" --json >/dev/null); done; git -C "$dest" init -q; git -C "$dest" add -A; git -C "$dest" -c user.email=e@x -c user.name=eval commit -qm fixture; }
+PRETTIER="${PRETTIER:-$HOME/.local/share/nvim/mason/bin/prettier}"
+# *-wrapped kinds: lengthen the answers listed in briefs/wrapped.json (each old text must occur once), add the project's
+# .prettierrc, then rewrap every .hitl/**/*.md as format-on-save does
+wrap_md() {
+  [ -x "$PRETTIER" ] || PRETTIER="$(command -v prettier)" || { echo "prettier not found (set \$PRETTIER)" >&2; exit 1; }
+  node -e 'const fs = require("fs"), path = require("path"); const [root, spec] = process.argv.slice(1);
+    for (const [f, subs] of Object.entries(JSON.parse(fs.readFileSync(spec, "utf8")))) {
+      const p = path.join(root, f); if (!fs.existsSync(p)) continue; let t = fs.readFileSync(p, "utf8");
+      for (const [a, b] of subs) { if (t.split(a).length !== 2) { console.error(`wrapped.json: ${f}: not exactly once: ${a}`); process.exit(1); } t = t.replace(a, () => b); }
+      fs.writeFileSync(p, t); }' "$dest" "$HERE/briefs/wrapped.json"
+  printf '%s\n' '{ "overrides": [{ "files": "*.md", "options": { "proseWrap": "always", "printWidth": 120 } }] }' > "$dest/.prettierrc"
+  (cd "$dest" && find .hitl -name '*.md' -print0 | xargs -0 "$PRETTIER" --prose-wrap always --print-width 120 --parser markdown --write >/dev/null)
+}
 
 case "$kind" in
-  spec|plan|design|tasks|flow|plan-answered|design-answered|tasks-quick-answered)
+  spec|plan|design|tasks|flow|plan-answered|design-answered|tasks-quick-answered|plan-answered-wrapped|design-answered-wrapped)
     cp -R "$FIX/ts-app/src" "$FIX/ts-app/tests" "$FIX/ts-app/package.json" "$dest/"
     cp "$FIX/ts-app/variants/src/services/userService.ts.green" "$dest/src/services/userService.ts"
     cp "$FIX/ts-app/variants/src/repo/userRepo.ts.manual" "$dest/src/repo/userRepo.ts"
@@ -52,8 +70,8 @@ case "$kind" in
     C="$dest/.hitl/changes/feat-password-reset"
     case "$kind" in
       design|flow) rm -f "$C/design.md" "$C/tasks.md" ;;
-      design-answered) rm -f "$C/design.md" "$C/tasks.md"; cp "$HERE"/briefs/feat-password-reset/* "$C/" ;;
-      plan-answered) cp -R "$HERE/briefs/feat-deactivate-account" "$dest/.hitl/changes/" ;;
+      design-answered|design-answered-wrapped) rm -f "$C/design.md" "$C/tasks.md"; cp "$HERE"/briefs/feat-password-reset/* "$C/" ;;
+      plan-answered|plan-answered-wrapped) cp -R "$HERE/briefs/feat-deactivate-account" "$dest/.hitl/changes/" ;;
       tasks) rm -f "$C/tasks.md" ;;
       tasks-quick-answered)
         K=$(cd "$dest" && CLI --json next-id --quick duplicate-email-message | sed -E 's/.*"key":"([A-Z]+)".*/\1/')
@@ -62,6 +80,7 @@ case "$kind" in
         for f in "$HERE"/briefs/quick/*.md; do sed "s/{KEY}/$K/g" "$f" > "$dest/.hitl/tasks/$(basename "$f")"; done
         (cd "$dest" && CLI tasks gate "$K" --write >/dev/null && CLI tasks --check >/dev/null) ;;
     esac
+    case "$kind" in *-wrapped) wrap_md ;; esac
     gitc ;;
   review)
     cp -R "$FIX/ts-app/." "$dest/"; rm -rf "$dest/.hitl/index"

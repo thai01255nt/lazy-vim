@@ -91,6 +91,47 @@ Khi plugin bật, `bin/hitl-index` nằm trên PATH của Bash tool. Ngoài Clau
 
 Bắt đầu trong một project: `/hitl:setup` (tạo `.hitl/`, dò lệnh test/lint/typecheck, index lần đầu).
 
+### Nâng cấp từ 0.27.1
+
+0.28.0: **code Claude viết được format trước khi hitl hash nó**, và các chỗ đọc `.hitl/` còn lại sau prettier được sửa.
+Prompt và template giữ nguyên.
+- **Formatter trong hook post-edit** (`scripts/lib/format.mjs`): mỗi file Claude ghi (Edit/Write/MultiEdit) được chạy
+  qua formatter của project trước khi index, nên hash trong lock lấy từ bản đã format và format-on-save của bạn sau đó
+  không còn hiện thành drift. Config `commands.format`: `"auto"` (mặc định: formatter mà config của chính project khai
+  báo: prettier, biome, ruff format, black, stylua, gofmt; formatter chỉ được cài mà không khai báo thì không dùng), một
+  map `{"<glob>": "<lệnh có {file}>"}`, hoặc `false` để tắt; `formatTimeoutMs` giới hạn mỗi lần chạy. File trong
+  `.hitl/` chỉ được format khi glob bắt đầu bằng `.hitl/`. Lệnh được tìm như conform.nvim: `node_modules/.bin`,
+  `.venv/bin`, `venv/bin`, rồi PATH, cuối cùng là bin của Mason (`$HITL_MASON_BIN`, không có thì
+  `$XDG_DATA_HOME/nvim/mason/bin` hay `~/.local/share/nvim/mason/bin`), nên prettier chỉ cài qua Mason vẫn chạy được
+  ngoài Neovim. Formatter lỗi hay không có thì file được index như Claude
+  viết, kèm một cảnh báo mỗi phiên. **Chặn theo lock**: nếu format làm đổi một symbol hay test đã lock (được approve
+  khi chưa format), file được trả lại như Claude viết và Claude được dặn báo bạn: format file rồi approve lại phần đã
+  đổi. `/hitl:setup` hiện dòng `format` trong bảng lệnh.
+- **`hitl-index rehash [--dry-run] [--change <id>] [--json]`**: ghi lại các hash lưu trước 0.27 (`.base.json`, `base`
+  của note, phần `approved` của `.tasks-round.json` và `tasks/.quick-*-round.json`) sang dạng không phụ thuộc wrap của
+  0.27, để file bị prettier wrap sau khi hash được lưu không còn báo sai `BASE_CHANGED`, note "đã đổi" hay task bị hold.
+  Một hash chỉ được ghi lại khi chứng minh được là cùng nội dung: có một văn bản Y với dạng cũ của Y bằng hash đã lưu
+  và dạng 0.27 của Y bằng dạng 0.27 của file hiện tại (Y dựng từ file hiện tại: nguyên văn, mỗi dòng logic một dòng,
+  ngắt ở cuối câu, `**x**` đọc lại thành `__x__`). Sửa nội dung thật không bao giờ được chấp nhận: hash cũ giữ nguyên
+  và vẫn báo như trước (`⚠️ … kept`). Ref quyết định và scenario hash theo trường đã parse nên không đổi. `/hitl:setup`
+  chạy `rehash --dry-run` rồi `rehash` khi có việc; hook SessionStart in một dòng `⚠️ HITL: n stored hash(es) predate
+  0.27 …` cho tới khi không còn gì để ghi (file đánh dấu `.hitl/index/rehash.json`).
+- **Mark nhập vào câu trả lời**: mark (`→ recorded: …`, `→ approved <ngày>`, `→ carried to Round n`…) hay `_Disc:_` /
+  `_Rec:_` viết ngay dưới câu trả lời `>` không có dòng trống bị prettier nhập vào câu trả lời (`> Y → recorded:
+  FX-R3`); giờ parser tách lại (mark phải ở cuối đoạn và ngoài backtick, nên mũi tên trong câu của bạn vẫn thuộc câu trả
+  lời). `X.**init**` (prettier đổi từ `X.__init__`) đọc lại thành `X.__init__` ở chỗ chứa tên code: id trong
+  `## Unchanged` của amend brief (trước đây có thể báo `AMEND_UNCOVERED` sai) và cột seam của test plan.
+- **Header bị wrap thành `> | …`**: với change id dài, prettier có thể đưa `| round: …`, `| updated: …` hay `| before:
+  …` lên đầu một dòng `>`; trước đây dòng đó bị đọc như bảng nên mất `round`/`updated` và `tasks approve` để brief ở
+  `status: open`. Giờ header được nối lại (chỉ header; bảng trong `>` khi hash vẫn tách như cũ nên hash không đổi).
+- **Bullet "Needs your eye"** bị wrap giữa `(needs its` / `own Y)` vẫn cần Y riêng.
+- **proposal.md / design.md / file planning v0.5 đọc theo dòng logic**: meta `> change:` (`updated`, `before`), mục
+  `## Deferred`, dòng `Forced:` trong `## Open questions`, mô tả boundary trong `## Contracts`, và requirement / changelog
+  (kèm `(status: …)`) của file planning v0.5 không còn bị cắt ở chỗ wrap.
+- **`spec validate` cảnh báo `DESIGN_DEC_SERVES_NOTHING`** (warning, không phải lỗi) khi một quyết định `accepted` trong
+  design.md có cột `serves` trống hay `—`: quyết định nên serve requirement mà nó thực hiện, kể cả requirement REMOVED
+  hay MODIFIED.
+
 ### Nâng cấp từ 0.26.0
 
 0.27.0: **file `.hitl/` vẫn đọc đúng sau khi prettier wrap** (`proseWrap: always`, vd. `printWidth: 120` trong
@@ -104,9 +145,10 @@ Chỉ đổi code, prompt và template giữ nguyên:
   dòng vật lý. Các lệnh ghi (sync tag, `tasks drop`, header tasks brief) thay cả bản ghi.
 - **Hash không phụ thuộc wrap**: block spec, task và set hash nối dòng trước khi hash, `__x__` tính như `**x**`. Hash
   cũ vẫn được chấp nhận; file đã bị wrap trước khi hitl ghi hash mới có thể báo sai một lần (`BASE_CHANGED`, note đổi,
-  hold) cho tới lần merge hay approve kế tiếp.
+  hold) cho tới lần merge hay approve kế tiếp (0.28: `hitl-index rehash` sửa ngay).
 - Còn lại: `__init__` ngoài backtick vẫn hiện thành `**init**` trong phần văn (prettier đổi, CommonMark coi là chữ
-  đậm); mark viết ngay dưới câu trả lời `>` không có dòng trống bị nhập vào câu trả lời.
+  đậm; chỉ là hiển thị, hash và các chỗ đọc tên code đã xử lý). Mark viết ngay dưới câu trả lời `>` không có dòng trống
+  bị nhập vào câu trả lời: 0.28 đọc tách lại.
 
 0.27.1: `hitl-index amend start` ghi header amend brief ổn định với prettier: một dòng `>` trống trước `> next:`, refs
 và tên symbol (Symbol / Changed / Caller / via) trong backtick nên `__init__` giữ nguyên; parser bỏ backtick khi đọc

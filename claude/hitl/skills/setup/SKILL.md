@@ -41,6 +41,8 @@ Arguments: `$ARGUMENTS` (`--reconfigure` = re-show and edit the detected command
      (or add the language ids). `"!<lang>"` excludes one; `adapters.<lang>` = `generic` | `ctags` | `none` overrides.
    - `ts-lite` in use → `_Tip:_ Install typescript in the project for the exact TS adapter (ts-lite is an approximation).`
    - any language on `generic@1` → once: `_Tip:_ Install universal-ctags (built with +json) for better symbol discovery.`
+4b. `hitl-index rehash --dry-run`: when its `_Rehash:_` line has more than 0 "to rewrite", run `hitl-index rehash` and
+   print its `_Rehash:_` line (no gate: it rewrites only pre-0.27 hashes proven to be of the same content).
 5. GATE. Print:
 
 ```
@@ -56,6 +58,7 @@ Languages:
 | test      | py   | python3 -m pytest -q --junitxml …  | ⚠️ low     |
 | lint      | —    | npm run lint                       | ✅         |
 | typecheck | —    | (not configured)                   | —          |
+| format    | ts   | prettier --write {file}            | ✅         |
 
 1. _Rec:_ Keep commands (Y)
 2. Edit — type e.g. `test.ts = npx jest --ci …` or `typecheck = npx tsc --noEmit -p .`
@@ -71,6 +74,7 @@ Reply e.g. "Y", "2 test.py = …", "1 3", "1 4".
 
 6. Edits: for each, `hitl-index init --set commands.test.ts="<cmd>"` (keys: `commands.test.ts`, `commands.test.py`,
    `commands.lint`, `commands.typecheck`, `commands.mutation.ts`, `commands.mutation.py`). Use `null` to clear.
+   `commands.format` is a map `{"<glob>": "<cmd with {file}>"}` (the post-edit hook formats each file Claude writes); `false` turns it off.
    Then `hitl-index init --json` once more and show the final command table (no new gate).
 7. Pre-commit opt-in (only if the user said yes to 3):
    - `.husky/` exists → `hitl-index install-git-hook --husky`, else `hitl-index install-git-hook`.
