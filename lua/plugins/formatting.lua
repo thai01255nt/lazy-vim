@@ -15,7 +15,20 @@ return {
   {
     "stevearc/conform.nvim",
     opts = {
+      -- yaml, json, ts, js go to prettier through the LazyVim prettier extra (lua/config/lazy.lua)
+      formatters_by_ft = { sql = { "sql_formatter" } },
       formatters = {
+        -- dialect from the path, as before: */postgres* → postgresql, */sqlserver* → tsql, else the default (sql)
+        sql_formatter = {
+          prepend_args = function(_, ctx)
+            if ctx.filename:match("postgres") then
+              return { "--language", "postgresql" }
+            elseif ctx.filename:match("sqlserver") then
+              return { "--language", "tsql" }
+            end
+            return {}
+          end,
+        },
         prettier = {
           prepend_args = function(_, ctx)
             local ft = vim.bo[ctx.buf].filetype

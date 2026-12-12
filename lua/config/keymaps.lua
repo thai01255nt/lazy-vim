@@ -22,7 +22,8 @@ keymap.set("n", "<leader>bn", ":edit %:h/", { desc = "[b]uffer [n]ew in current 
 keymap.set("n", "<leader>te", ":tabedit %:h/", { desc = "new [t]ab [e]dit in current folder" })
 keymap.set("n", "<tab>", ":tabnext<Return>", opts)
 keymap.set("n", "<s-tab>", ":tabprev<Return>", opts)
--- Move current window to tab N (count), e.g. 2<leader>tm; no count = next tab
+-- Move current window to tab N (count), e.g. 2<leader>tm; no count = next tab.
+-- Keeps cursor and scroll; moving the last window of a tab closes that tab.
 keymap.set("n", "<leader>tm", function()
   local ntabs = vim.fn.tabpagenr("$")
   local target = vim.v.count > 0 and vim.v.count or (vim.fn.tabpagenr() % ntabs) + 1
@@ -30,14 +31,13 @@ keymap.set("n", "<leader>tm", function()
     vim.notify("No other tab " .. target, vim.log.levels.WARN)
     return
   end
-  if #vim.api.nvim_tabpage_list_wins(0) == 1 then
-    vim.notify("Only window in this tab: use <C-w>T", vim.log.levels.WARN)
-    return
-  end
+  local dest = vim.api.nvim_list_tabpages()[target] -- a handle, still valid after this tab closes
   local buf = vim.api.nvim_get_current_buf()
+  local view = vim.fn.winsaveview()
   vim.cmd("close")
-  vim.cmd("tabnext " .. target)
+  vim.api.nvim_set_current_tabpage(dest)
   vim.cmd("vert sbuffer " .. buf)
+  vim.fn.winrestview(view)
 end, { desc = "[t]ab [m]ove window to tab N" })
 -- split window
 keymap.set("n", "ss", ":split<Return>", opts)
@@ -76,37 +76,8 @@ keymap.set("n", "dm", function()
 end, { desc = "Delete mark" })
 keymap.set("n", "dM", "<cmd>delmarks!<cr>", { desc = "Delete all buffer marks" })
 
--- Format json
--- vim.api.nvim_create_autocmd("BufWritePost", {
---   pattern = { "*.json" },
---   callback = function()
---     vim.cmd("%!jq < %")
---   end,
--- })
--- Format yaml, json
-vim.api.nvim_create_autocmd("BufWritePost", {
-  pattern = { "*.yaml", "*.yml", "*.json", "*.ts", "*.js" },
-  callback = function()
-    local v = vim.fn.winsaveview()
-    vim.cmd("%!prettier --stdin-filepath % --write")
-    vim.fn.winrestview(v)
-  end,
-})
-vim.api.nvim_create_autocmd("BufWritePost", {
-  pattern = { "*.sql" },
-  callback = function()
-    local v = vim.fn.winsaveview()
-    local currentPath = vim.fn.expand("%:p")
-    if currentPath:match(".*postgres.*") then
-      vim.cmd("%!sql-formatter % --language postgresql")
-    elseif currentPath:match(".*sqlserver.*") then
-      vim.cmd("%!sql-formatter % --language tsql")
-    else
-      vim.cmd("%!sql-formatter %")
-    end
-    vim.fn.winrestview(v)
-  end,
-})
+-- Formatting on save (yaml, json, ts, js via prettier; sql via sql-formatter) runs in conform.nvim before the write:
+-- lua/plugins/formatting.lua
 -- Diagnostics
 -- keymap.set("n", "<C-j>", function()
 --   vim.diagnostics.goto_next()
