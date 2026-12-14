@@ -1,96 +1,202 @@
--- Translate text with translate-shell (`trans`, Google Translate backend).
--- Vietnamese text goes to English; any other text goes to Vietnamese.
---   <leader>tv (visual)  translate the selection
---   <leader>tt (normal)  open a box, paste text, <CR> in normal mode translates it
--- Result window: q/<Esc> close, y copies the whole translation.
+-- Translate REPL in a bottom Snacks terminal (translate-shell `trans`, Google backend).
+-- Text with Vietnamese diacritics goes to English; any other text goes to Vietnamese.
+--   <leader>tt (normal)  toggle the REPL window (opens it focused, in terminal mode)
+--   <leader>tf (normal)  focus the REPL window in terminal mode (opens it if hidden)
+--   <leader>tv (visual)  send the selection to the REPL as one input (cursor stays, like `y`)
+-- In the REPL (bash `read -e`, readline line editing):
+--   Enter             translate everything typed so far
+--   \ then Enter      continue on a new line (the newline is kept, the `\` is dropped)
+--   paste             a multi-line paste is one input (readline bracketed paste); Enter translates it.
+--                     Limit: a paste that arrives while a translation is still running is not
+--                     bracketed (readline is not reading then), so each of its lines is one input.
+--   Up / Down         earlier inputs of this REPL
+--   Ctrl-C            drop the current input, fresh prompt; while a translation runs: stop it
+--   Ctrl-D            on an empty prompt: end the REPL (the next toggle/focus/send starts a new one)
+--   Esc / Ctrl-[      terminal normal mode (buffer-local, no double Esc); Ctrl-H/J/K/L go to the
+--                     window left/below/above/right (LazyVim snacks terminal keys); Alt-A last tab page
+-- Hiding the window keeps the REPL running, so earlier translations stay in its scrollback.
 local M = {}
 
-local VI_CHARS = vim.regex(
-  [=[\c[ăâđêôơưàáạảãầấậẩẫằắặẳẵèéẹẻẽềếệểễìíịỉĩòóọỏõồốộổỗờớợởỡùúụủũừứựửữỳýỵỷỹ]]=]
-)
+local HEIGHT = 12
+local VI_CHARS =
+  "ăâđêôơưàáạảãầấậẩẫằắặẳẵèéẹẻẽềếệểễìíịỉĩòóọỏõồốộổỗờớợởỡùúụủũừứựửữỳýỵỷỹ"
 
-local function float(lines, title)
-  local buf = vim.api.nvim_create_buf(false, true)
-  vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
-  vim.bo[buf].bufhidden = "wipe"
-  local width = math.min(80, vim.o.columns - 4)
-  local height = 0
-  for _, line in ipairs(lines) do
-    height = height + math.max(1, math.ceil(vim.fn.strdisplaywidth(line) / width))
+-- Bash, readline via `read -e`:
+-- - `read -d $'\r'` ends the input at Enter (CR) only, so a newline inside a bracketed paste stays
+--   in the text (with the default delimiter `read` keeps only the first line).
+-- - `stty -icanon -icrnl intr undef` runs before the first output: text sent while a translation
+--   runs waits byte for byte (CR stays CR) for the next prompt, not echoed (`stty -echo` around
+--   `trans`; readline echoes only if the tty echo is on when it starts).
+-- - Ctrl-C: SIGINT does not end `read -e`, so at the prompt Ctrl-C is a plain key bound to a macro
+--   that appends a literal ^C and submits; an input ending in ^C is dropped. While `trans` runs,
+--   `intr ^C` is back on and Ctrl-C stops it (the INT trap only prints a newline).
+local REPL = [=[
+trap 'printf "\n"' INT
+stty -icanon -icrnl intr undef 2>/dev/null
+set -o history
+HISTFILE=
+bind 'TAB: tab-insert' 2>/dev/null
+bind '"\C-c": "\C-e\C-v\C-c\r"' 2>/dev/null
+printf '\033[2mEnter: translate · \\ Enter: new line · Ctrl-C: drop · Esc: normal mode\033[0m\n'
+while :; do
+  text= prompt='tr> '
+  while :; do
+    if ! IFS= read -r -e -d $'\r' -p "$prompt" line; then # Ctrl-D on an empty line
+      [[ -z $text ]] && exit 0
+      break
+    fi
+    if [[ $line == *$'\003' ]]; then # Ctrl-C
+      text=
+      break
+    fi
+    if [[ $line == *\\ ]]; then
+      text+=${line%\\}$'\n' prompt='..> '
+      continue
+    fi
+    text+=$line
+    break
+  done
+  [[ -z ${text//[[:space:]]/} ]] && continue
+  history -s -- "$text"
+  if LC_ALL=C.UTF-8 grep -q "[$VI_CHARS]" <<<"$text"; then to=en; else to=vi; fi
+  printf '\033[1;36m→ %s\033[0m\n' "$to"
+  stty -echo intr ^C 2>/dev/null
+  trans -b -no-ansi ":$to" "$text" </dev/null
+  stty echo intr undef 2>/dev/null
+  printf '\n'
+done
+]=]
+
+local s = { term = nil, ready = false, pending = {} } ---@type {term: snacks.win?, ready: boolean, pending: string[]}
+
+local function job()
+  return s.term and s.term:buf_valid() and vim.b[s.term.buf].terminal_job_id or nil
+end
+
+local function running()
+  local id = job()
+  return id ~= nil and vim.fn.jobwait({ id }, 0)[1] == -1
+end
+
+local function shown()
+  return s.term ~= nil and s.term:valid() and s.term:on_current_tab()
+end
+
+-- Keep the newest output visible: a terminal window follows output while its cursor is on the last line.
+local function scroll()
+  if shown() and vim.api.nvim_get_current_win() ~= s.term.win then
+    vim.api.nvim_win_set_cursor(s.term.win, { vim.api.nvim_buf_line_count(s.term.buf), 0 })
   end
-  height = math.max(3, math.min(height, vim.o.lines - 6))
-  local win = vim.api.nvim_open_win(buf, true, {
-    relative = "editor",
-    row = math.floor((vim.o.lines - height) / 2) - 1,
-    col = math.floor((vim.o.columns - width) / 2),
-    width = width,
-    height = height,
-    style = "minimal",
-    border = "rounded",
-    title = title,
-    title_pos = "center",
-  })
-  vim.wo[win].wrap = true
-  vim.wo[win].linebreak = true
-  local function close()
-    if vim.api.nvim_win_is_valid(win) then
-      vim.api.nvim_win_close(win, true)
+end
+
+local function flush()
+  s.ready = true
+  for _, data in ipairs(s.pending) do
+    vim.fn.chansend(job(), data)
+  end
+  s.pending = {}
+end
+
+local function win_keys()
+  local ok, term_tabs = pcall(require, "term_tabs")
+  local keys = ok and term_tabs.term_keys() or {} -- <A-a> last tab page, as in the Claude Code panel
+  keys.term_normal = false -- no double-Esc: Esc / Ctrl-[ leaves terminal mode at once
+  keys.term_exit = {
+    "<C-[>",
+    function()
+      return "<C-\\><C-n>"
+    end,
+    mode = "t",
+    expr = true,
+    desc = "Exit terminal mode",
+  }
+  return keys
+end
+
+-- Show the REPL window without entering it; start a new REPL if none is running.
+local function open()
+  if not running() then
+    if s.term then
+      s.term:close()
     end
-  end
-  vim.keymap.set("n", "q", close, { buffer = buf, nowait = true })
-  vim.keymap.set("n", "<Esc>", close, { buffer = buf, nowait = true })
-  return buf, close
-end
-
-local function show(lines, title)
-  local buf, close = float(lines, title)
-  vim.bo[buf].modifiable = false
-  vim.keymap.set("n", "y", function()
-    vim.fn.setreg("+", table.concat(lines, "\n"))
-    close()
-    vim.notify("Translation copied")
-  end, { buffer = buf, nowait = true })
-end
-
-function M.translate(text)
-  text = vim.trim(text or "")
-  if text == "" then
+    s.ready, s.pending = false, {}
+    if vim.fn.executable("trans") == 0 then
+      vim.notify("trans not found: sudo apt install translate-shell", vim.log.levels.WARN)
+    end
+    s.term = Snacks.terminal.open({ "bash", "-c", REPL }, {
+      env = { VI_CHARS = VI_CHARS .. vim.fn.toupper(VI_CHARS) },
+      win = {
+        position = "bottom",
+        height = HEIGHT,
+        enter = false,
+        wo = { winbar = " translate vi ↔ en", winfixheight = true },
+        keys = win_keys(),
+      },
+    })
+    -- The first output comes after `stty`: from then on queued text can go.
+    local buf = s.term.buf
+    vim.api.nvim_buf_attach(buf, false, {
+      on_lines = function()
+        if s.ready or not (s.term and s.term.buf == buf) then
+          return true
+        end
+        for _, l in ipairs(vim.api.nvim_buf_get_lines(buf, 0, -1, false)) do
+          if l ~= "" then
+            vim.schedule(flush)
+            return true
+          end
+        end
+      end,
+    })
     return
   end
-  if vim.fn.executable("trans") == 0 then
-    vim.notify("trans not found: sudo apt install translate-shell", vim.log.levels.ERROR)
-    return
+  if s.term:win_valid() and not s.term:on_current_tab() then
+    s.term:hide()
   end
-  local target = VI_CHARS:match_str(text) and "en" or "vi"
-  vim.system({ "trans", "-b", "-no-ansi", ":" .. target, text }, { text = true }, function(res)
-    vim.schedule(function()
-      local out = vim.trim(res.stdout or "")
-      if res.code ~= 0 or out == "" then
-        vim.notify("trans failed: " .. vim.trim(res.stderr or ""), vim.log.levels.ERROR)
-        return
-      end
-      show(vim.split(out, "\n"), " → " .. target .. " ")
-    end)
-  end)
+  s.term:show()
 end
 
-function M.selection()
-  local lines = vim.fn.getregion(vim.fn.getpos("v"), vim.fn.getpos("."), { type = vim.fn.mode() })
-  vim.api.nvim_feedkeys(vim.keycode("<Esc>"), "nx", false)
-  M.translate(table.concat(lines, "\n"))
-end
-
-function M.input()
-  local buf, close = float({ "" }, " paste text, <CR> in normal mode to translate ")
-  vim.keymap.set("n", "<CR>", function()
-    local text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
-    close()
-    M.translate(text)
-  end, { buffer = buf, nowait = true })
+function M.focus()
+  open()
+  s.term:focus()
   vim.cmd.startinsert()
 end
 
-vim.keymap.set("x", "<leader>tv", M.selection, { desc = "[t]ranslate selection (vi <-> en)" })
-vim.keymap.set("n", "<leader>tt", M.input, { desc = "[t]ranslate pasted [t]ext (vi <-> en)" })
+function M.toggle()
+  if shown() and running() then
+    s.term:hide()
+  else
+    M.focus()
+  end
+end
+
+function M.send(text)
+  text = (text or ""):gsub("\r", "")
+  if vim.trim(text) == "" then
+    return
+  end
+  if text:sub(-1) == "\\" then
+    text = text .. " " -- a final `\` would mean "continue on a new line" to the REPL
+  end
+  open()
+  -- One bracketed paste then Enter: readline takes the newlines as text, not as Enter.
+  local data = "\27[200~" .. text .. "\27[201~\r"
+  if s.ready then
+    vim.fn.chansend(job(), data)
+  else
+    table.insert(s.pending, data)
+  end
+  scroll()
+end
+
+function M.send_selection()
+  local lines = vim.fn.getregion(vim.fn.getpos("v"), vim.fn.getpos("."), { type = vim.fn.mode() })
+  vim.cmd('normal! "_y') -- leave visual mode as `y` does, without touching any register
+  M.send(table.concat(lines, "\n"))
+end
+
+vim.keymap.set("x", "<leader>tv", M.send_selection, { desc = "[t]ranslate selection in REPL (vi <-> en)" })
+vim.keymap.set("n", "<leader>tt", M.toggle, { desc = "[t]ranslate REPL [t]oggle (vi <-> en)" })
+vim.keymap.set("n", "<leader>tf", M.focus, { desc = "[t]ranslate REPL [f]ocus (vi <-> en)" })
 
 return M
