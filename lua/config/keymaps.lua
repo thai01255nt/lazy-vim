@@ -141,3 +141,6 @@ keymap.set("n", "<leader>gb", function()
     end,
   })
 end, { desc = "Git Line History" })
+
+-- Translate selection or pasted text (translate-shell)
+require("config.translate")
