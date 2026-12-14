@@ -24,6 +24,7 @@ Later information goes into the Notes of the open round.}
 ## Round 1
 
 {_Assumed:_ lines (artifacts chosen with high confidence), one per line, before the questions}
+
 Accept all recommendations of this round: >
 
 <!-- Q1…: one [D] question per idea in design.md ## Parked from planning. -->
