@@ -74,9 +74,10 @@ export function scanLines(text) {
 // 0.27: the key lines of a block read as logical lines (lib/mdlines.mjs). A formatter that wraps prose continues a long
 // `Fit:`/`Changed:`/`Reason:` on the next line, and joins a key line that sits right under a paragraph or a list item
 // onto it (`… SHALL respond. Quality: reliability`, `- THEN … Changed: …`, `definition. _Avoid_: …`).
-export const SPEC_KEYS = [/^Quality:/, /^Fit(?: criterion)?:/, /^Rules:/, /^Changed:/, /^Reason:/, /^_Avoid_:/];
+// 0.28.1: `\_Avoid_:` and `*Avoid*:` too (prettier writes the label so when a lone `_` stands in the same paragraph)
+export const SPEC_KEYS = [/^Quality:/, /^Fit(?: criterion)?:/, /^Rules:/, /^Changed:/, /^Reason:/, /^(?:\\?_Avoid_|\*Avoid\*):/];
 // followed by a space, or by the line end when a formatter wrapped right after the key
-export const SPEC_SPLIT = [/Quality:(?=\s|$)/, /Fit(?: criterion)?:(?=\s|$)/, /Rules:(?=\s|$)/, /Changed:(?=\s|$)/, /Reason:(?=\s|$)/, /_Avoid_:(?=\s|$)/];
+export const SPEC_SPLIT = [/Quality:(?=\s|$)/, /Fit(?: criterion)?:(?=\s|$)/, /Rules:(?=\s|$)/, /Changed:(?=\s|$)/, /Reason:(?=\s|$)/, /(?:\\?_Avoid_|\*Avoid\*):(?=\s|$)/];
 /** Index of the first split key in `s` at or after `from` (after a space, outside a code span), or -1. */
 function splitAt(s, from) {
   let best = -1;
@@ -119,7 +120,7 @@ export function specLines(text) {
     const k = r.text.trim();
     if (/^Changed:/.test(k)) return c.op === "MODIFIED";
     if (/^Reason:/.test(k)) return c.op === "REMOVED";
-    if (/^_Avoid_:/.test(k)) return c.blk === "Term";
+    if (/^(?:\\?_Avoid_|\*Avoid\*):/.test(k)) return c.blk === "Term";
     return c.blk === "Requirement" && !c.scn && !c.list;
   };
   const starts = new Map(); const contOf = new Map();
@@ -203,40 +204,73 @@ export function lineCanonicalBlock(text) {
 }
 /** `__x__` → `**x**` outside code spans: the same strong emphasis in CommonMark, and what prettier writes for it. */
 export const strongStars = (line) => line.split(/(`+[^`]*`+)/).map((p, i) => (i % 2 ? p : p.replace(/(?<![\w\\_])__(?=[^\s_])([^\n]*?[^\s_\\])__(?![\w_])/g, "**$1**"))).join("");
+/** A CommonMark backslash escape: a backslash before an ASCII punctuation character. */
+const MD_ESCAPE = /\\([!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~])/g;
 /**
- * 0.27 canonical form, the same however a formatter wraps or unwraps the prose: the logical lines of the block
- * (lib/mdlines.mjs: list items, paragraphs and `>` paragraphs with their continuation lines joined; a key line
- * (Quality:, Fit:, Rules:, Changed:, Reason:, _Avoid_:) a formatter joined onto the line above split off again),
- * each in the per-line form of lineCanonicalBlock(), and `__x__` written `**x**`.
+ * 0.28.1: CommonMark backslash escapes outside code spans written as the character (`\_` → `_`, `\*` → `*`, `\\` → `\`;
+ * a backslash before anything else, as in `C:\Users`, stays). prettier adds such escapes (`a % or \_ in`,
+ * `Sync\*Request`, `"\*"`) where the text renders the same without them. Code spans are found as strongStars() finds
+ * them. `keepPipe`: `\|` stays (a pipe inside a table cell, not a cell border).
+ */
+export const unescapeMd = (line, { keepPipe = false } = {}) => (!String(line).includes("\\") ? String(line)
+  : String(line).split(/(`+[^`]*`+)/).map((p, i) => (i % 2 ? p : p.replace(MD_ESCAPE, (m, c) => (keepPipe && c === "|" ? m : c)))).join(""));
+/** unescapeMd() over a whole markdown text, line by line: fenced code and HTML comment lines are kept as they are. */
+export function unescapeText(text) {
+  const src = String(text ?? "");
+  if (!src.includes("\\")) return src;
+  let fence = null, comment = false;
+  return src.split("\n").map((l) => {
+    const t = l.trim();
+    if (fence) { if (t.startsWith(fence)) fence = null; return l; }
+    if (comment) { if (l.includes("-->")) comment = false; return l; }
+    const fm = /^\s*(```|~~~)/.exec(l);
+    if (fm) { fence = fm[1]; return l; }
+    if (t.startsWith("<!--")) { if (!t.slice(4).includes("-->")) comment = true; return l; }
+    return unescapeMd(l, { keepPipe: /^\|/.test(l) });
+  }).join("\n");
+}
+/**
+ * Canonical form, the same however a formatter wraps or unwraps the prose (0.27) or escapes punctuation (0.28.1): the
+ * logical lines of the block (lib/mdlines.mjs: list items, paragraphs and `>` paragraphs with their continuation lines
+ * joined; a key line (Quality:, Fit:, Rules:, Changed:, Reason:, _Avoid_:) a formatter joined onto the line above split
+ * off again), backslash escapes dropped (unescapeMd), `__x__` written `**x**`, each in the per-line form of
+ * lineCanonicalBlock(). Known trade-off: `a *b* c` and `a \*b\* c` hash alike although only the first is emphasis.
  */
 export function canonicalBlock(text) {
   return lineCanonicalBlock(joinedLines(text, { keys: SPEC_KEYS, split: SPEC_SPLIT }).join("\n"));
 }
+/** The 0.27–0.28.0 canonical form (backslash escapes count): still read as a stored hash (hashMatches, notes, rehash). */
+export function wrapCanonicalBlock(text) {
+  return lineCanonicalBlock(joinedLines(text, { keys: SPEC_KEYS, split: SPEC_SPLIT, keepEscapes: true }).join("\n"));
+}
 /**
- * The wrap-stable lines of a block: its logical lines (lib/mdlines.mjs, paragraphs joined too) with `__x__` → `**x**`;
- * blank lines dropped, and a paragraph after a blank line joined onto the paragraph, key line or list item above it
- * (as in lineCanonicalBlock(), a blank line alone changes nothing: `3. x` + `Extensions: …` with or without a blank
- * line between them hash alike). Shared with tasksbrief canonTask().
+ * The wrap-stable lines of a block: its logical lines (lib/mdlines.mjs, paragraphs joined too) with backslash escapes
+ * dropped (unescapeMd; not in fences and HTML comments; `keepEscapes`: the 0.27–0.28.0 lines, escapes kept) and
+ * `__x__` → `**x**`; blank lines dropped, and a paragraph after a blank line joined onto the paragraph, key line or list
+ * item above it (as in lineCanonicalBlock(), a blank line alone changes nothing: `3. x` + `Extensions: …` with or
+ * without a blank line between them hash alike). Shared with tasksbrief canonTask().
  */
-export function joinedLines(text, { list = true, keys = [], split = [] } = {}) {
+export function joinedLines(text, { list = true, keys = [], split = [], keepEscapes = false } = {}) {
   const out = []; let prev = null;
   for (const r of logicalLines(String(text ?? ""), { list, quote: true, paragraphs: true, keys, split, quoteSplit: [] })) {
     if (r.kind === "blank") continue;
-    const t = r.kind === "fence" ? r.text : strongStars(r.text);
+    const t = r.kind === "fence" ? r.text : strongStars(keepEscapes || r.kind === "comment" ? r.text : unescapeMd(r.text, { keepPipe: r.kind === "table" }));
     if (r.kind === "para" && (prev === "para" || prev === "key" || prev === "list")) out[out.length - 1] += " " + t.trim();
     else out.push(t);
     prev = r.kind;
   }
   return out;
 }
-/** sha256 of a block's canonical form (0.27: wrap-stable; 0.14.1: formatter-stable except for line breaks). */
+/** sha256 of a block's canonical form (0.28.1: escape-stable; 0.27: wrap-stable; 0.14.1: formatter-stable except for line breaks). */
 export const blockHash = (text) => "sha256:" + createHash("sha256").update(canonicalBlock(text)).digest("hex");
+/** 0.27–0.28.0 hash (backslash escapes count), still accepted when comparing with a stored base hash. */
+export const wrapBlockHash = (text) => "sha256:" + createHash("sha256").update(wrapCanonicalBlock(text)).digest("hex");
 /** 0.14.1–0.26 hash (line breaks count), still accepted when comparing with a stored base hash. */
 export const lineBlockHash = (text) => "sha256:" + createHash("sha256").update(lineCanonicalBlock(text)).digest("hex");
 /** ≤ 0.14.0 hash, still accepted when comparing with a stored base hash. */
 export const legacyBlockHash = (text) => "sha256:" + createHash("sha256").update(normalizeBlock(text)).digest("hex");
-/** A stored base hash still matches the block text (current, 0.14.1–0.26 or ≤ 0.14.0 hash). */
-export const hashMatches = (stored, text) => !!stored && (stored === blockHash(text) || stored === lineBlockHash(text) || stored === legacyBlockHash(text));
+/** A stored base hash still matches the block text (current, 0.27–0.28.0, 0.14.1–0.26 or ≤ 0.14.0 hash). */
+export const hashMatches = (stored, text) => !!stored && (stored === blockHash(text) || stored === wrapBlockHash(text) || stored === lineBlockHash(text) || stored === legacyBlockHash(text));
 
 /** `[NEEDS CLARIFICATION: …]` markers outside fences/comments: [{line, text}]. */
 export function findClarifications(text) {
@@ -296,6 +330,7 @@ export function parseSpecMd(text, file, { mode = "living" } = {}) {
   const delta = mode === "delta";
   let section = null; // {name, op, kind}
   let block = null; let scn = null; let purpose = null;
+  let listItem = false; // the line above is (part of) an item of ## Retired IDs / ## Change History
   const close = () => { if (block) doc.blocks.push(finishBlock(block)); block = null; scn = null; };
   for (const L of specLines(text)) {
     const t = L.text;
@@ -316,7 +351,7 @@ export function parseSpecMd(text, file, { mode = "living" } = {}) {
     }
     if (!L.fenced && (m = t.match(RX.section))) {
       close();
-      purpose = null;
+      purpose = null; listItem = false;
       const name = m[1].trim();
       doc.sections.push(name);
       const dm = name.match(RX.deltaSection);
@@ -338,16 +373,28 @@ export function parseSpecMd(text, file, { mode = "living" } = {}) {
       doc.purpose = trimBlank(purpose || []).join("\n") || null;
       continue;
     }
+    // 0.28.1: an item of these two lists a formatter wrapped keeps its continuation lines (merge writes the lists back)
+    const more = !L.fenced && !L.comment && !!t.trim() && !/^\s*(?:[-*+]\s|#)/.test(t) && listItem;
     if (section.name === "Retired IDs") {
       if (MIGRATED.test(L.raw)) doc.migratedRetired = true;
       if (!L.fenced && (m = t.match(/^- (\S+)(?: (.*))?$/))) {
         const title = (m[2] || "").split(/ — | -- /)[0].trim();
         doc.retired.push({ id: m[1], title, line: L.n, raw: t });
         if (!parseId(m[1])) add("error", "ID_BAD_FORMAT", m[1], L.n, `retired id "${m[1]}" is not a spec id`);
+      } else if (more && doc.retired.length) {
+        const r = doc.retired.at(-1);
+        r.raw = `${r.raw} ${t.trim()}`;
+        r.title = (/^- \S+(?: (.*))?$/.exec(r.raw)?.[1] || "").split(/ — | -- /)[0].trim();
       }
+      listItem = !L.fenced && !L.comment && !!t.trim() && (listItem || /^- /.test(t));
       continue;
     }
-    if (section.name === "Change History") { if (!L.fenced && t.startsWith("- ")) doc.history.push(t); continue; }
+    if (section.name === "Change History") {
+      if (!L.fenced && t.startsWith("- ")) doc.history.push(t);
+      else if (more && doc.history.length) doc.history[doc.history.length - 1] += ` ${t.trim()}`;
+      listItem = !L.fenced && !L.comment && !!t.trim() && (listItem || t.startsWith("- "));
+      continue;
+    }
     if (section.skip) continue;
     // Requirements / Rules / Flows (living) or <OP> <Kind> (delta)
     if (!L.fenced && RX.anyH3.test(t)) {
@@ -504,7 +551,7 @@ export function parseGlossary(text, file, { delta = false } = {}) {
     // 0.27: a continuation line of a wrapped key line belongs to that key; a key reads its joined text (L.key)
     if (L.cont) { L.meta = L.cont.meta; cur.lines.push(L); continue; }
     const kt = L.key ?? t;
-    if (!L.fenced && (m = kt.match(/^_Avoid_: ?(.*)$/))) cur.avoid = m[1].split(",").map((s) => s.trim()).filter(Boolean);
+    if (!L.fenced && (m = kt.match(/^(?:\\?_Avoid_|\*Avoid\*): ?(.*)$/))) cur.avoid = m[1].split(",").map((s) => unescapeMd(s.trim())).filter(Boolean);
     if (!L.fenced && (m = kt.match(RX.reason))) { L.meta = "reason"; cur.reason = m[1].trim() || null; }
     if (!L.fenced && kt.match(RX.changed)) L.meta = "changed";
     cur.lines.push(L);
@@ -599,7 +646,7 @@ export function parseProposal(text, file) {
   if (def) for (const L of def.lines) if (!L.fenced && /^- \S/.test(L.text)) doc.deferred.push(joinedAt(J, L).slice(2).trim());
   doc.coverage = parseCoverage(secs.get("Coverage"));
   const oq = secs.get("Open questions");
-  doc.forced = oq ? oq.lines.filter((L) => !L.fenced && J.has(L.n) && /💡 Forced:|_Forced:_/.test(joinedAt(J, L))).map((L) => joinedAt(J, L).replace(/^[-*]\s*(\[[ x]\]\s*)?/, "").trim()) : [];
+  doc.forced = oq ? oq.lines.filter((L) => !L.fenced && J.has(L.n) && /💡 Forced:|_Forced:_|\*Forced:\*/.test(joinedAt(J, L))).map((L) => joinedAt(J, L).replace(/^[-*]\s*(\[[ x]\]\s*)?/, "").trim()) : [];
   return doc;
 }
 
@@ -730,7 +777,7 @@ function parseDecisionDetails(lines, add) {
 // ---------------------------------------------------------------- business-language lint (§6.6)
 /** 0.20: UpperCamel words (proper nouns such as `WorldQuant`) in glossary term names and definitions (not code spans,
  *  not `_Avoid_` lines), exact case. */
-export const glossaryNames = (terms) => [...new Set((terms || []).flatMap((t) => [...`${t.term ?? ""}\n${t.text ?? ""}`.replace(/^_Avoid_:.*$/gm, " ").replace(/`[^`]*`/g, " ")
+export const glossaryNames = (terms) => [...new Set((terms || []).flatMap((t) => [...`${t.term ?? ""}\n${t.text ?? ""}`.replace(/^(?:\\?_Avoid_|\*Avoid\*):.*$/gm, " ").replace(/`[^`]*`/g, " ")
   .matchAll(/\b[A-Z][a-z]+[A-Z]\w*\b/g)].map((m) => m[0])))];
 const BIZ_RULES = [
   ["backtick", /`[^`]+`/g],

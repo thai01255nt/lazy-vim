@@ -55,7 +55,7 @@ export async function run(argv, ctx) {
     console.log(`lint: ${cfg.commands?.lint ?? "—"} · typecheck: ${cfg.commands?.typecheck ?? "—"}`);
     // 0.28: the formatter the post-edit hook runs on each file Claude writes
     const fm = cfg.commands?.format, list = (m) => Object.entries(m).map(([g, c]) => `${g} → ${c || "off"}`).join(" · ");
-    const missing = det.format.filter((f) => !f.available).map((f) => f.tool);
+    const missing = [...new Set(det.format.filter((f) => !f.available).map((f) => f.tool))];
     const shown = fm === false || fm === null ? "off" : fm && typeof fm === "object" ? list(fm) || "off"
       : det.format.length ? `auto: ${list(Object.fromEntries(det.format.map((f) => [f.glob, f.cmd])))}` : "auto (no formatter declared)";
     console.log(`format: ${shown}${missing.length ? ` (not installed: ${missing.join(", ")})` : ""}`);

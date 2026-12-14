@@ -91,6 +91,42 @@ Khi plugin bật, `bin/hitl-index` nằm trên PATH của Bash tool. Ngoài Clau
 
 Bắt đầu trong một project: `/hitl:setup` (tạo `.hitl/`, dò lệnh test/lint/typecheck, index lần đầu).
 
+### Nâng cấp từ 0.28.0
+
+0.28.1: **escape Markdown của prettier không còn tính là sửa**. Khi lưu, prettier thêm dấu `\` trước ký tự có thể bị
+hiểu là cú pháp (`a % or _ in` → `a % or \_ in`, `SyncOrder*Request` → `SyncOrder\*Request`, `"*"` → `"\*"`);
+văn bản hiển thị y hệt nhưng trước đây block spec, task, note và tasks brief ("Changed since Round n") đọc là đã đổi.
+Chỉ đổi code, prompt và template giữ nguyên:
+- **Dạng chuẩn bỏ escape** (`unescapeMd` trong `scripts/lib/specmd.mjs`): một `\` đứng trước ký tự dấu câu ASCII
+  (`` !"#$%&'()*+,-./:;<=>?@[\]^_`{|}~ ``) bị bỏ trước khi so sánh hay hash, trừ trong code span (`` `a\_b` ``), fenced
+  code và comment HTML; trong dòng bảng `\|` được giữ (nó là `|` trong ô). `\\` thành một `\`; `\` trước ký tự khác giữ
+  nguyên (`C:\Users`, `\d`). Áp dụng cho mọi phép so sánh: block spec (`.base.json`, merge), task và set hash (tasks
+  brief, hold, approve), ref của note (block, scenario, quyết định), rehash. Block không có escape giữ đúng hash cũ.
+  Đánh đổi đã chấp nhận: `a \*b\* c` (dấu sao thật) và `a *b* c` (in nghiêng) hash như nhau.
+- **Tương thích**: hash 0.27–0.28.0 lưu trên văn bản đã có escape vẫn được chấp nhận (`hashMatches`, phần `approved`
+  của tasks round, base của note), cạnh các dạng cũ hơn. `hitl-index rehash` ghi chúng sang dạng 0.28.1 (form
+  `0.27–0.28.0`, ref quyết định/scenario `≤ 0.28.0`) và chứng minh được cả hash ≤ 0.26 của văn bản trước khi prettier
+  thêm escape (`via … + escapes dropped`). Dòng SessionStart giờ là `⚠️ HITL: n stored hash(es) predate 0.28.1 …`.
+- **Hook post-edit format cả Markdown của hitl**: file `.md` trong `.hitl/` mà Claude ghi được chạy qua formatter
+  Markdown của project, như format-on-save của bạn, nên file trên đĩa giống bản bạn sẽ lưu. `"auto"` thêm
+  `.hitl/**/*.md` → `prettier --write {file}` khi project khai báo prettier (biome không format Markdown); Markdown của
+  chính project (`README.md`…) vẫn không bị đụng. Một glob Markdown bạn tự khai (vd. `**/*.md`) cũng áp dụng cho
+  `.hitl/`. Vẫn không format: file không phải `.md` (`state.json`, `hitl.config.json`, `.tasks-round.json`…),
+  `.hitl/index/`, và thư mục bắt đầu bằng dấu chấm (`.inbox/`, `.legacy/`); glob bắt đầu bằng `.hitl/` vẫn ghi đè như
+  trước (map sang `false` để tắt). Mục `exclude` `.hitl/**` của config là để index, không áp dụng ở đây. **Map
+  `commands.format` do `/hitl:setup` 0.28.0 ghi** không có dòng này: thêm `".hitl/**/*.md": "prettier --write {file}"`
+  nếu muốn (hay đặt lại `"auto"`). Với `proseWrap: always`, file có thể bị wrap lại sau Edit của Claude, nên Claude đọc
+  lại file trước Edit kế tiếp như với file code.
+- **Nhãn hitl prettier viết lại**: sau một `_` đứng riêng trong đoạn, prettier viết `_Rec:_` thành `\_Rec:_` hay
+  `*Rec:*` (cũng `_Assumed:_`, `_Disc:_`, `_Avoid_:`, `_e.g. …_`); brief, glossary và proposal (`*Forced:*`) đọc lại
+  đúng nhãn.
+- **Living spec**: mục `## Retired IDs` và `## Change History` bị wrap (prettier `printWidth: 80`) không còn bị cắt ở
+  dòng đầu (trước đây merge có thể làm mất phần đuôi).
+- **Tiêu đề id do CLI thêm** (`PWR-R1 (…)`) vẫn được gỡ khi formatter đã wrap lại hay thêm escape vào tiêu đề.
+- Còn lại (lỗi prettier, hitl không sửa được): một đoạn có `_` giữa chữ (`apply_discount`) rồi một ` _ ` đứng riêng có
+  thể bị prettier đổi thành `apply*discount … *`, tức đổi văn bản hiển thị; khi đó task/block đọc là đã đổi. Viết tên
+  code trong backtick để tránh.
+
 ### Nâng cấp từ 0.27.1
 
 0.28.0: **code Claude viết được format trước khi hitl hash nó**, và các chỗ đọc `.hitl/` còn lại sau prettier được sửa.
@@ -100,7 +136,7 @@ Prompt và template giữ nguyên.
   không còn hiện thành drift. Config `commands.format`: `"auto"` (mặc định: formatter mà config của chính project khai
   báo: prettier, biome, ruff format, black, stylua, gofmt; formatter chỉ được cài mà không khai báo thì không dùng), một
   map `{"<glob>": "<lệnh có {file}>"}`, hoặc `false` để tắt; `formatTimeoutMs` giới hạn mỗi lần chạy. File trong
-  `.hitl/` chỉ được format khi glob bắt đầu bằng `.hitl/`. Lệnh được tìm như conform.nvim: `node_modules/.bin`,
+  `.hitl/` chỉ được format khi glob bắt đầu bằng `.hitl/` (0.28.1: file `.md` của hitl cũng được format, xem trên). Lệnh được tìm như conform.nvim: `node_modules/.bin`,
   `.venv/bin`, `venv/bin`, rồi PATH, cuối cùng là bin của Mason (`$HITL_MASON_BIN`, không có thì
   `$XDG_DATA_HOME/nvim/mason/bin` hay `~/.local/share/nvim/mason/bin`), nên prettier chỉ cài qua Mason vẫn chạy được
   ngoài Neovim. Formatter lỗi hay không có thì file được index như Claude

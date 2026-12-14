@@ -263,6 +263,13 @@ test("addIdTitles: the first bare mention in prose gets its title; headings, tab
   assert.equal(stripIdTitles(r.text, r.added), src);
   const touched = r.text.replace("(Reset password by email)", "(Reset the password by email)");
   assert.match(stripIdTitles(touched, r.added), /PWR-R1 \(Reset the password by email\)/);
+  // 0.28.1: the post-edit hook formats .hitl/ markdown after the session's edit: a title a formatter rewrapped onto the
+  // next line or escaped is still found (the occurrence nearest its line)
+  const added = [{ line: 2, id: "PWR-R1", title: "Reset_password by email", ins: " (Reset_password by email)" }];
+  assert.equal(stripIdTitles("Intro.\nSee PWR-R1 (Reset_password by email) now.", added), "Intro.\nSee PWR-R1 now.");
+  assert.equal(stripIdTitles("Intro.\n\nNew line.\nSee PWR-R1 (Reset\\_password\n  by email) now.", added), "Intro.\n\nNew line.\nSee PWR-R1 now.");
+  assert.equal(stripIdTitles("Far PWR-R1 (Reset_password by email).\n\n\n\n\nIntro.\nSee PWR-R1 (Reset_password\nby email).", [{ ...added[0], line: 9 }]),
+    "Far PWR-R1 (Reset_password by email).\n\n\n\n\nIntro.\nSee PWR-R1.", "the nearest occurrence");
 });
 
 test("collectTitles: spec blocks and scenarios, MADR headings, short decisions, another change's decision, SC lines", async () => {

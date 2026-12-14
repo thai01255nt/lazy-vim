@@ -9,7 +9,7 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { readText, writeTextAtomic, withIndexLock } from "./fsutil.mjs";
 import { AC_ID_RE, DEC_ID_RE, TASK_ID_RE, parseId } from "./specids.mjs";
-import { canonicalBlock, lineCanonicalBlock } from "./specmd.mjs";
+import { canonicalBlock, lineCanonicalBlock, unescapeMd, wrapCanonicalBlock } from "./specmd.mjs";
 import { tidyMarkdown } from "./mdstyle.mjs";
 import { logicalLines } from "./mdlines.mjs";
 
@@ -172,19 +172,23 @@ export function validateRefs(refs, ctx) {
 }
 
 /** Hash of the doc block behind a spec or decision ref (null for other refs or unknown ids). */
-export function refHash(ref, { view, findInView, design }, { legacy = false, line = false } = {}) {
+export function refHash(ref, { view, findInView, design }, { legacy = false, line = false, wrap = false } = {}) {
   const k = refKind(ref);
+  // 0.28.1: markdown backslash escapes (`\_`, `\*` … outside code spans) do not count; every older form kept them
+  const keep = legacy || line || wrap;
+  const u = (s) => (keep || typeof s !== "string" ? s : unescapeMd(s));
   if (k === "decision") {
     const d = (design?.decisions || []).find((x) => x.id === ref);
-    return d ? shortHash([d.decision, d.status, d.supersededBy || ""].join("|")) : null;
+    return d ? shortHash([u(d.decision), d.status, d.supersededBy || ""].join("|")) : null;
   }
   if (k !== "spec" || !view) return null;
   const hit = findInView(view, ref);
   if (!hit) return null;
-  if (hit.scenario) return shortHash(hit.scenario.title + "\n" + JSON.stringify(hit.scenario.steps || []));
-  // 0.27: the wrap-stable canonical text; `line` gives the 0.14.1–0.26 hash (line breaks count), `legacy` the ≤ 0.14.0
-  // hash of the raw text
-  return shortHash(legacy ? hit.block.text || "" : line ? lineCanonicalBlock(hit.block.text || "") : canonicalBlock(hit.block.text || ""));
+  if (hit.scenario) return shortHash(u(hit.scenario.title) + "\n" + JSON.stringify((hit.scenario.steps || []).map((x) => (keep ? x : { ...x, text: u(x.text) }))));
+  // 0.28.1: the escape- and wrap-stable canonical text; `wrap` gives the 0.27–0.28.0 hash (escapes count), `line` the
+  // 0.14.1–0.26 hash (line breaks count), `legacy` the ≤ 0.14.0 hash of the raw text
+  const t = hit.block.text || "";
+  return shortHash(legacy ? t : line ? lineCanonicalBlock(t) : wrap ? wrapCanonicalBlock(t) : canonicalBlock(t));
 }
 
 /** Base hashes of a note's spec/decision refs. */
@@ -204,7 +208,7 @@ export function changedSinceNoted(note, ctx) {
   const base = note.meta?.base || {};
   const refs = note.refs.filter((r) => ["spec", "decision"].includes(refKind(r)) && base[r]);
   if (!refs.length) return { checked: false, changed: [] };
-  return { checked: true, changed: refs.filter((r) => refHash(r, ctx) !== base[r] && refHash(r, ctx, { line: true }) !== base[r] && refHash(r, ctx, { legacy: true }) !== base[r]) };
+  return { checked: true, changed: refs.filter((r) => ![{}, { wrap: true }, { line: true }, { legacy: true }].some((f) => refHash(r, ctx, f) === base[r])) };
 }
 
 // ---------------------------------------------------------------- blocking

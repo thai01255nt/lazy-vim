@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { logicalLines, rewriteLogical } from "../../scripts/lib/mdlines.mjs";
+import { logicalLines, rewriteLogical, unescapeKeys } from "../../scripts/lib/mdlines.mjs";
 import { parseDelta, parseGlossary, parseProposal, parseDesign, canonicalBlock, lineCanonicalBlock, blockHash, lineBlockHash, legacyBlockHash, hashMatches, strongStars } from "../../scripts/lib/specmd.mjs";
 import { parseTasksMd } from "../../scripts/lib/tasksmd.mjs";
 import { parseNotes } from "../../scripts/lib/notes.mjs";
@@ -234,4 +234,12 @@ test("wrapped proposal and design: meta (updated, before), deferred, forced and 
   const D = parseDesign(da, "design.md"), E = parseDesign(db, "design.md");
   assert.deepEqual([E.status, E.updated, E.contracts.map((c) => c.boundary)], [D.status, D.updated, D.contracts.map((c) => c.boundary)]);
   assert.match(E.contracts[0].boundary, /including the grace period$/);
+});
+
+// 0.28.1: prettier writes hitl's labels as `\_Rec:_` or `*Rec:*` when a lone `_` stands in the same paragraph
+test("unescapeKeys: escaped or star-style labels back to _Label:_; code spans, other text and line numbers kept", () => {
+  const src = "A % or _ in it.\n\\_Rec:_ allow it, a \\_ b\n*Assumed:* x\n> \\_Disc:_ y\n\\_Avoid_: star\n*Avoid*: glob\n_e.g. a _ b\\_\n`\\_Rec:_` and *not a label*\n**Why**: kept\n\\_ alone";
+  assert.equal(unescapeKeys(src), "A % or _ in it.\n_Rec:_ allow it, a \\_ b\n_Assumed:_ x\n> _Disc:_ y\n_Avoid_: star\n_Avoid_: glob\n_e.g. a _ b_\n`\\_Rec:_` and *not a label*\n**Why**: kept\n\\_ alone");
+  assert.equal(unescapeKeys(src).split("\n").length, src.split("\n").length);
+  assert.equal(unescapeKeys("plain _Rec:_ text"), "plain _Rec:_ text");
 });

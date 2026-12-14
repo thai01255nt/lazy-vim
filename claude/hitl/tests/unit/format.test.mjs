@@ -1,7 +1,7 @@
 // 0.28 — auto-format: the post-edit hook runs the project's formatter on each file Claude writes, before hitl hashes it,
 // so a developer's format-on-save is a no-op and never shows as drift. Detection (lib/format.mjs, init), the hook with a
-// fake formatter (format, error, timeout, locked text approved unformatted, .hitl/ left alone), and hashing (unchanged:
-// locks taken before 0.28 stay valid).
+// fake formatter (format, error, timeout, locked text approved unformatted, .hitl/ state left alone; 0.28.1: .hitl/
+// markdown formatted), and hashing (unchanged: locks taken before 0.28 stay valid).
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -54,11 +54,13 @@ const index = (root) => JSON.parse(fs.readFileSync(path.join(root, ".hitl/index/
 // ------------------------------------------------------------------ detection
 test("detectFormatters: the project's own formatter config decides; an installed tool alone does not", () => {
   const tools = (files) => detectFormatters(dir(files)).map((f) => `${f.tool} ${f.glob} ${f.cmd} (${f.source})`);
-  assert.deepEqual(tools({ ".prettierrc": "{}" }), ["prettier **/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs} prettier --write {file} (.prettierrc)"]);
-  assert.deepEqual(tools({ "package.json": JSON.stringify({ prettier: { singleQuote: true } }) }).map((s) => s.split(" ")[0]), ["prettier"]);
-  assert.deepEqual(tools({ "package.json": JSON.stringify({ devDependencies: { prettier: "^3" } }) }).map((s) => s.split(" ")[0]), ["prettier"]);
-  assert.deepEqual(tools({ "biome.json": "{}" }).map((s) => s.split(" ")[0]), ["biome"]);
-  assert.deepEqual(tools({ ".prettierrc.json": "{}", "biome.json": "{}" }).map((s) => s.split(" ")[0]), ["prettier"]); // one per glob
+  // 0.28.1: a declared prettier also formats hitl's own markdown (.hitl/**/*.md), as the editor's prettier does on save
+  assert.deepEqual(tools({ ".prettierrc": "{}" }), ["prettier **/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs} prettier --write {file} (.prettierrc)",
+    "prettier .hitl/**/*.md prettier --write {file} (.prettierrc)"]);
+  assert.deepEqual(tools({ "package.json": JSON.stringify({ prettier: { singleQuote: true } }) }).map((s) => s.split(" ")[0]), ["prettier", "prettier"]);
+  assert.deepEqual(tools({ "package.json": JSON.stringify({ devDependencies: { prettier: "^3" } }) }).map((s) => s.split(" ")[0]), ["prettier", "prettier"]);
+  assert.deepEqual(tools({ "biome.json": "{}" }).map((s) => s.split(" ")[0]), ["biome"], "biome formats no markdown");
+  assert.deepEqual(tools({ ".prettierrc.json": "{}", "biome.json": "{}" }).map((s) => s.split(" ")[0]), ["prettier", "prettier"]); // one per glob
   assert.deepEqual(tools({ "pyproject.toml": "[tool.black]\nline-length = 100\n" }), ["black **/*.py black --quiet {file} (pyproject.toml)"]);
   assert.deepEqual(tools({ "pyproject.toml": "[tool.black]\n[tool.ruff.format]\nquote-style = \"single\"\n" }).map((s) => s.split(" ")[0]), ["ruff"]);
   assert.deepEqual(tools({ "ruff.toml": "[format]\nindent-style = \"tab\"\n" }).map((s) => s.split(" ")[0]), ["ruff"]);
@@ -76,21 +78,35 @@ test("formatMap / formatCommandFor: auto, explicit map, off, .hitl/ and excluded
   const root = dir({ ".prettierrc": "{}", "pyproject.toml": "[tool.black]\n" });
   const cfg = (format) => ({ ...structuredClone(DEFAULTS), commands: { ...DEFAULTS.commands, format } });
   assert.equal(DEFAULTS.commands.format, "auto");
-  assert.deepEqual(Object.values(formatMap(root, cfg("auto"))), ["prettier --write {file}", "black --quiet {file}"]);
+  assert.deepEqual(Object.entries(formatMap(root, cfg("auto"))), [["**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}", "prettier --write {file}"],
+    [".hitl/**/*.md", "prettier --write {file}"], ["**/*.py", "black --quiet {file}"]]);
   assert.deepEqual(formatMap(root, cfg(false)), {});
   assert.deepEqual(formatMap(root, cfg(null)), {});
   assert.equal(formatCommandFor(root, "src/a.ts", cfg(false)), null);
   assert.equal(formatCommandFor(root, "src/a.ts", cfg("auto")).cmd, "prettier --write {file}");
   assert.equal(formatCommandFor(root, "a.py", cfg("auto")).cmd, "black --quiet {file}");
-  assert.equal(formatCommandFor(root, "README.md", cfg("auto")), null, "no glob for markdown");
+  assert.equal(formatCommandFor(root, "README.md", cfg("auto")), null, "no glob for the project's own markdown");
+  // 0.28.1: hitl's markdown documents are formatted (auto: the detected prettier's .hitl/**/*.md); its state is not
+  assert.deepEqual(formatCommandFor(root, ".hitl/changes/x/tasks.md", cfg("auto")), { glob: ".hitl/**/*.md", cmd: "prettier --write {file}" });
+  for (const rel of [".hitl/state.json", ".hitl/hitl.config.json", ".hitl/index/state.json", ".hitl/changes/x/.tasks-round.json", ".hitl/.inbox/route.json"])
+    assert.equal(formatCommandFor(root, rel, cfg("auto")), null, rel);
   assert.equal(formatCommandFor(root, "node_modules/x/a.ts", cfg("auto")), null, "config.exclude is never formatted");
   // explicit: first matching glob wins; a glob mapped to false formats nothing
   const ex = cfg({ "src/gen/**": false, "**/*.ts": "dprint fmt {file}", "**/*.md": "prettier --write {file}" });
   assert.equal(formatCommandFor(root, "src/gen/a.ts", ex), null);
   assert.equal(formatCommandFor(root, "src/a.ts", ex).cmd, "dprint fmt {file}");
   assert.equal(formatCommandFor(root, "docs/a.md", ex).cmd, "prettier --write {file}");
-  assert.equal(formatCommandFor(root, ".hitl/changes/x/proposal.md", ex), null, ".hitl/ is left alone unless a glob names it");
+  // 0.28.1: a markdown glob also formats hitl's markdown documents (as format-on-save does); other .hitl/ files only
+  // by a glob that names .hitl/ itself
+  assert.deepEqual(formatCommandFor(root, ".hitl/changes/x/tasks.md", ex), { glob: "**/*.md", cmd: "prettier --write {file}" });
+  assert.equal(formatCommandFor(root, ".hitl/tasks/quick-fix-typo.md", ex).cmd, "prettier --write {file}");
+  assert.equal(formatCommandFor(root, ".hitl/state.json", cfg({ "**/*": "x {file}" })), null, ".hitl/ state stays as hitl writes it");
+  for (const rel of [".hitl/index/index.md", ".hitl/.inbox/prose/x/plan-brief.md.before.md", ".hitl/changes/x/.legacy/planning.md"])
+    assert.equal(formatCommandFor(root, rel, cfg({ "**/*": "x {file}" })), null, `${rel}: tooling markdown`);
   assert.equal(formatCommandFor(root, ".hitl/changes/x/proposal.md", cfg({ ".hitl/**/*.md": "prettier --write {file}" })).glob, ".hitl/**/*.md");
+  assert.equal(formatCommandFor(root, ".hitl/hitl.config.json", cfg({ ".hitl/*.json": "x {file}" })).cmd, "x {file}", "a glob that names .hitl/ itself");
+  assert.equal(formatCommandFor(root, ".hitl/changes/x/tasks.md", cfg({ ".hitl/changes/**": false, "**/*.md": "prettier --write {file}" })), null, "a .hitl/ glob mapped to false keeps it");
+  assert.equal(formatCommandFor(root, ".hitl/changes/x/tasks.md", { ...ex, exclude: [".hitl/**", "node_modules/**"] }).cmd, "prettier --write {file}", "the indexer's .hitl/** exclude does not apply");
   // a pre-0.28 config file has no commands.format: loadConfig fills "auto"
   const old = dir({ ".hitl/hitl.config.json": JSON.stringify({ schema: "hitl.config/1", commands: { test: { ts: "x" }, lint: null, typecheck: null } }) });
   assert.equal((await loadConfig(old)).commands.format, "auto");
@@ -106,8 +122,8 @@ test("init: writes the detected formatter into commands.format and prints it; no
   const a = dir({ ".prettierrc": "{}" });
   const r = cli(a, "init");
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /format: \*\*\/\*\.\{ts,.*\} → prettier --write \{file\}/);
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(a, ".hitl/hitl.config.json"), "utf8")).commands.format, { "**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}": "prettier --write {file}" });
+  assert.match(r.stdout, /format: \*\*\/\*\.\{ts,.*\} → prettier --write \{file\} · \.hitl\/\*\*\/\*\.md → prettier --write \{file\}/);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(a, ".hitl/hitl.config.json"), "utf8")).commands.format, { "**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}": "prettier --write {file}", ".hitl/**/*.md": "prettier --write {file}" });
   const b = dir({});
   const rb = cli(b, "init");
   assert.match(rb.stdout, /format: auto \(no formatter declared\)/);
@@ -248,12 +264,15 @@ test("post-edit hook: a failing or hanging formatter warns once per session and 
   assert.ok(index(root).symbols[`${rel}#register`], "the file is still indexed");
 });
 
-test("post-edit hook: commands.format false and .hitl/ markdown leave files alone", () => {
-  const root = makeProject({ ".hitl/changes/x/proposal.md": "# 'x'\n" });
+test("post-edit hook: .hitl/ markdown is formatted (0.28.1), .hitl/ state is not; commands.format false leaves files alone", () => {
+  const root = makeProject({ ".hitl/changes/x/proposal.md": "# 'x'\n", ".hitl/changes/x/.tasks-round.json": "{\"a\": 'x'}\n" });
   setFormat(root, { "**/*": fakeCmd });
   const md = ".hitl/changes/x/proposal.md";
-  hook(root, md);
-  assert.equal(fs.readFileSync(path.join(root, md), "utf8"), "# 'x'\n");
+  assert.equal(hook(root, md).code, 0);
+  assert.equal(fs.readFileSync(path.join(root, md), "utf8"), '# "x"\n', "formatted as format-on-save would");
+  const snap = ".hitl/changes/x/.tasks-round.json";
+  hook(root, snap);
+  assert.equal(fs.readFileSync(path.join(root, snap), "utf8"), "{\"a\": 'x'}\n", "hitl's own state is never formatted");
   setFormat(root, false);
   const rel = "src/a.ts";
   write(root, rel, "export const a = 'x';\n");

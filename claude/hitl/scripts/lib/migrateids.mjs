@@ -378,6 +378,7 @@ export async function planMigrateIds(root, config, { keys = {} } = {}) {
     const { parseLivingSpec, parseDelta, parseDesign, blockHash, hashMatches } = await import("./specmd.mjs");
     const { effectiveView, findInView, BASE_SCHEMA } = await import("./changes.mjs");
     const { refHash, shortHash } = await import("./notes.mjs");
+    const { unescapeMd } = await import("./specmd.mjs");
     const { stableJson } = await import("./fsutil.mjs");
     const newText = (file, old) => { const w = writes.filter((x) => x.file === file).at(-1); return w ? w.text : old; };
     const livingNew = { specs: new Map([...living.specs].map(([cap, l]) => [cap, { doc: parseLivingSpec(newText(l.file, l.text), l.file), file: l.file }])), glossary: null };
@@ -413,13 +414,14 @@ export async function planMigrateIds(root, config, { keys = {} } = {}) {
       const hNew = (ref) => refHash(ref, { view: vNew, findInView, design: chNew.design });
       const hOld = (ref, form = {}) => {
         const d = (chNew.design?.decisions || []).find((x) => x.id === ref);
-        if (d) return shortHash([d.decision, d.status, d.supersededBy ? oldId(d.supersededBy) : ""].join("|"));
+        // the escapes of the decision text count in every form before 0.28.1 (notes.mjs refHash)
+        if (d) return shortHash([form.line || form.legacy || form.wrap || typeof d.decision !== "string" ? d.decision : unescapeMd(d.decision), d.status, d.supersededBy ? oldId(d.supersededBy) : ""].join("|"));
         return refHash(oldId(ref), { view: vOld, findInView, design: null }, form);
       };
       const nt = nCur.replace(/^<!-- hitl (\{.*\}) -->$/gm, (m, j) => {
         let meta; try { meta = JSON.parse(j); } catch { return m; }
         if (!meta.base) return m;
-        for (const [ref, h] of Object.entries(meta.base)) { const n = hNew(ref); if (n && (hOld(ref) === h || hOld(ref, { line: true }) === h || hOld(ref, { legacy: true }) === h)) meta.base[ref] = n; }
+        for (const [ref, h] of Object.entries(meta.base)) { const n = hNew(ref); if (n && [{}, { wrap: true }, { line: true }, { legacy: true }].some((f) => hOld(ref, f) === h)) meta.base[ref] = n; }
         return `<!-- hitl ${JSON.stringify(meta)} -->`;
       });
       if (nt !== nCur) { const i = writes.findIndex((w) => w.file === nf); if (i >= 0) writes.splice(i, 1); writes.push({ file: nf, text: nt }); out.files.hitl.push(nf); }

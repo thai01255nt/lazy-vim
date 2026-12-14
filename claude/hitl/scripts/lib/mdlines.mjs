@@ -22,6 +22,26 @@ const HR = /^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/;
 /** `**Why**:`, `**Temp**:`, `**Dropped**:` … — a key line of its own. */
 export const BOLD_KEY = /^\*\*[A-Z][\w ]*\*\*:/;
 
+/**
+ * 0.28.1: hitl's emphasized labels as hitl writes them, when prettier wrote them otherwise because a lone `_` stands in
+ * the same paragraph: `\_Rec:_` (escaped opener) or `*Rec:*` (the other emphasis marker, same rendering) → `_Rec:_`;
+ * likewise `_Disc:_`, `_Assumed:_`, `_Parked:_`, `_Forced:_`, `_Override:_`, `_Avoid_:` and the closing `\_` of an
+ * `_e.g. …_` hint. Outside code spans; only those characters change, so line numbers and the rest of the text stay.
+ */
+export function unescapeKeys(text) {
+  const src = String(text ?? "");
+  if (!/\\_|\*[A-Z]|\*Avoid\*|\*(?:e\.g|z\.?b)\./.test(src)) return src;
+  return src.split("\n").map((line) => {
+    let l = line.split(/(`+[^`]*`+)/).map((p, i) => (i % 2 ? p : p
+      .replace(/\\_(?=[A-Z][^_\n`]{0,60}?:_|Avoid_:|e\.g\.|z\.?b\.)/g, "_")
+      .replace(/(?<![*\w\\])\*([A-Z][^*\n`]{0,60}?:)\*(?![*\w])/g, "_$1_")
+      .replace(/(?<![*\w\\])\*Avoid\*:/g, "_Avoid_:")
+      .replace(/^(\s*(?:>\s*)?)\*((?:e\.g\.|z\.?b\.)[^*\n]*)\*(\s*)$/, "$1_$2_$3"))).join("");
+    if (/^\s*(?:>\s*)?_(?:e\.g\.|z\.?b\.)/.test(l)) l = l.replace(/\\_(\s*)$/, "_$1");
+    return l;
+  }).join("\n");
+}
+
 /** A code name a formatter turned into strong emphasis (`X.__init__` → `X.**init**`, CommonMark reads both alike), or
  *  wrote in backticks: the name again. Only for cells that hold a code name, never for prose. */
 export const unboldIdent = (r) => String(r ?? "").replace(/`/g, "").replace(/\*\*(\w+)\*\*/g, "__$1__");

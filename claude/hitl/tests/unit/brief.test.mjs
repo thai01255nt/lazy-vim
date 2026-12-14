@@ -611,3 +611,35 @@ test("evals (dry): wrapped fixtures wrap answers, _Rec:_ lines and the header; t
   fs.writeFileSync(file, good.replace("updated: 2026-12-13", "updated: 2026-11-19"));
   assert.equal(grade().brief_parse_after.ok, false);
 });
+
+// 0.28.1: a lone `_` in a paragraph makes prettier write the labels after it as `\_Rec:_` or `*Rec:*` (same rendering)
+test("parseBrief: labels prettier escaped or wrote with stars (\\_Rec:_, *Assumed:*, *Rec:*, \\_Disc:_) are read as the labels", () => {
+  const brief = (rec, assumed, disc) => `# Plan brief — feat-a
+> change: feat-a | key: FA | kind: plan | status: open | round: 1
+
+## Round 1
+
+${assumed} the value may hold a % or _ sign.
+Accept all recommendations of this round: >
+
+### Q1 [R] Which values are allowed?
+
+A value may hold a % or _ in the value.
+${rec} allow both, because the old system did.
+
+>
+
+### Q2 [R] Why?
+
+> a % or _ here
+${disc} You mean X, right?
+`;
+  const a = parseBrief(brief("_Rec:_", "_Assumed:_", "_Disc:_"), "x/plan-brief.md");
+  for (const [rec, assumed, disc] of [["\\_Rec:_", "\\_Assumed:_", "\\_Disc:_"], ["*Rec:*", "*Assumed:*", "*Disc:*"]]) {
+    const b = parseBrief(brief(rec, assumed, disc), "x/plan-brief.md");
+    assert.equal(b.questions[0].recommended, "allow both, because the old system did.", rec);
+    assert.deepEqual(b.questions.map((q) => [q.id, q.kind, q.discussed]), a.questions.map((q) => [q.id, q.kind, q.discussed]), rec);
+    assert.equal(b.rounds[0].acceptAllLine, true);
+  }
+  assert.equal(a.questions[1].discussed, true);
+});

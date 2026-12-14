@@ -346,15 +346,32 @@ export function addIdTitles(text, titles, region = null) {
   return { text: lines.join("\n"), added };
 }
 
-/** Undo the CLI's id titles in `text` (the guard then judges only the main session's edits); a title the session changed stays. */
+/** Undo the CLI's id titles in `text` (the guard then judges only the main session's edits); a title the session changed stays.
+ *  0.28.1: a title a formatter moved (the post-edit hook formats `.hitl/` markdown after the session's edit: a rewrapped
+ *  paragraph, a `\_` escape) is found anyway: across line breaks, with optional backslash escapes, the occurrence
+ *  nearest the line it was added on. */
 export function stripIdTitles(text, added = []) {
   const lines = splitLines(text);
+  const moved = [];
   for (const a of added) {
     const l = lines[a.line - 1];
     if (typeof l === "string" && l.includes(a.id + a.ins)) lines[a.line - 1] = l.replace(a.id + a.ins, a.id);
+    else moved.push(a);
   }
-  return lines.join("\n");
+  let t = lines.join("\n");
+  for (const a of moved) {
+    const rx = new RegExp(`(${loose(a.id)})${loose(a.ins)}`, "g");
+    let best = null;
+    for (const m of t.matchAll(rx)) {
+      const ln = t.slice(0, m.index).split("\n").length;
+      if (!best || Math.abs(ln - a.line) < Math.abs(best.ln - a.line)) best = { m, ln };
+    }
+    if (best) t = t.slice(0, best.m.index) + best.m[1] + t.slice(best.m.index + best.m[0].length);
+  }
+  return t;
 }
+/** RegExp source for `s` as a formatter may print it: any whitespace run as `\s+`, ASCII punctuation maybe escaped. */
+const loose = (s) => [...String(s).replace(/\s+/g, " ")].map((c) => (c === " " ? "\\s+" : /[!-/:-@[-`{-~]/.test(c) ? `\\\\?\\${c}` : c)).join("");
 
 /**
  * Reader chunks: the checked lines of each file cut into pieces of at most `max` lines, cut at a `## `/`### ` heading

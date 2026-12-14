@@ -123,9 +123,16 @@ export function taskSections(text) {
  * above split off), `__x__` written `**x**`; then the per-line form of lineCanonTask(). Blank lines are gone from its
  * result, so a second pass may join two paragraphs: compare a snapshot's `lines` with lines that had the same number
  * of passes (rehashed()).
+ * 0.28.1: markdown backslash escapes are dropped too (`\_` → `_`, outside code spans: specmd unescapeMd), so the
+ * escapes prettier adds on save are no edit.
  */
 export function canonTask(lines, taskId, mask = new Set()) {
   return lineCanonTask(joinedLines(lines.join("\n"), TASKS_LINES), taskId, mask);
+}
+/** The 0.27–0.28.0 canonical lines (markdown backslash escapes count; 0.28.1 drops them, specmd unescapeMd): still
+ *  read as a stored approved hash (tasksHolds). */
+export function wrapCanonTask(lines, taskId, mask = new Set()) {
+  return lineCanonTask(joinedLines(lines.join("\n"), { ...TASKS_LINES, keepEscapes: true }), taskId, mask);
 }
 
 /** The ≤ 0.26 canonical lines (line breaks count): still read as a stored approved hash (tasksHolds). */
@@ -180,6 +187,11 @@ export function setOf(text, doc = null, mask = new Set()) {
     // 0.27: the ≤ 0.26 hashes (line breaks count) of the same text, for an `approved` part written before 0.27
     const old = lineCanonTask(sec.get(t.id) || [], t.id, mask);
     Object.defineProperty(tasks[t.id], "legacy", { value: { hash: h(old.join("\n")), loose: h(looseLines(old).join("\n")) }, enumerable: false });
+    // 0.28.1: the 0.27–0.28.0 hashes (backslash escapes count), for an `approved` part written by 0.27–0.28.0
+    const esc = (sec.get(t.id) || []).some((l) => l.includes("\\"));
+    const w0 = esc ? wrapCanonTask(sec.get(t.id) || [], t.id) : null;
+    const w = !esc ? m : mask.size ? wrapCanonTask(w0, t.id, mask) : w0; // as many passes as `m`
+    Object.defineProperty(tasks[t.id], "wrap", { value: { hash: h(w.join("\n")), loose: h(looseLines(w).join("\n")) }, enumerable: false });
   }
   return { set: setHash(tasks), tasks };
 }
@@ -485,7 +497,8 @@ export async function tasksHolds(root, tasks, lock = null) {
       const loose = snap?.approved?.mode === "loose"; // a 0.21.0 snapshot: full hashes
       const mine = loose ? cur[t.id]?.loose : cur[t.id]?.hash;
       const old = loose ? cur[t.id]?.legacy?.loose : cur[t.id]?.legacy?.hash; // 0.27: an approved part written before 0.27
-      const held = snap?.approved ? ![mine, old].includes(snap.approved.tasks?.[t.id]) : !hasLockedTaskWork(lock, t.id);
+      const wrap = loose ? cur[t.id]?.wrap?.loose : cur[t.id]?.wrap?.hash; // 0.28.1: one written by 0.27–0.28.0
+      const held = snap?.approved ? ![mine, wrap, old].includes(snap.approved.tasks?.[t.id]) : !hasLockedTaskWork(lock, t.id);
       if (held) out[t.id] = { ...base, reason: "update" };
     }
   }

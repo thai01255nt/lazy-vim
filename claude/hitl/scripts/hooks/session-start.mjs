@@ -49,8 +49,9 @@ function legacyPlanningLine(root) {
   } catch { return ""; }
 }
 
-/** 0.28: one line while stored hashes from before 0.27 can be rewritten (hitl-index rehash). Runs a dry run until it
- *  finds nothing to rewrite, then writes the marker index/rehash.json (as `hitl-index rehash` does) and never again. */
+/** 0.28: one line while stored hashes in an older form (before 0.27; 0.28.1: also 0.27–0.28.0 with escapes) can be
+ *  rewritten (hitl-index rehash). Runs a dry run until it finds nothing to rewrite, then writes the marker
+ *  index/rehash.json (as `hitl-index rehash` does) and never again. */
 async function rehashLine(root) {
   const marker = path.join(root, HITL_DIR, "index", "rehash.json");
   if (fs.existsSync(marker)) return "";
@@ -62,7 +63,7 @@ async function rehashLine(root) {
       fs.writeFileSync(marker, JSON.stringify({ at: new Date().toISOString().slice(0, 10), counts: r.counts, schema: "hitl.rehash-marker/1" }, null, 2) + "\n");
       return "";
     }
-    return `⚠️ HITL: ${r.counts.rehashed} stored hash(es) predate 0.27 and their files were reformatted — run hitl-index rehash`;
+    return `⚠️ HITL: ${r.counts.rehashed} stored hash(es) predate 0.28.1 and their files were reformatted — run hitl-index rehash`;
   } catch { return ""; }
 }
 

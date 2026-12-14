@@ -10,9 +10,10 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { parseBrief, ownYKind, briefSummary, pickBrief, briefNext } from "../../scripts/lib/brief.mjs";
 import { isTasksDocName, parseTasksMd, readTaskDocs } from "../../scripts/lib/tasksmd.mjs";
-import { canonTask, diffSets, setOf, waves, headerApproved, setHeaderApproved, renderList, putTasksList, testsText, ownerText } from "../../scripts/lib/tasksbrief.mjs";
+import { canonTask, wrapCanonTask, diffSets, setOf, waves, headerApproved, setHeaderApproved, renderList, putTasksList, testsText, ownerText } from "../../scripts/lib/tasksbrief.mjs";
 import { briefLines } from "../../scripts/cmd/status.mjs";
 import { gradeRun } from "../../evals/grade.mjs";
+import { h } from "../../scripts/lib/hash.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PLUGIN = path.resolve(HERE, "../..");
@@ -607,6 +608,54 @@ test("update hold: tasks.md stays approved; only the new or edited task is held 
   W(root, `${PWR}/tasks.md`, R(root, `${PWR}/tasks.md`).replace("> status: approved", "> status: draft"));
   answer(root, (t) => t.replace("status: open", "status: done"));
   assert.equal(cli(root, "tasks", "baseline", "feat-password-reset", "--json").json().code, "TASKS_NOT_APPROVED");
+});
+
+// 0.28.1: prettier escapes `_` and a lone `*` on save (`a % or \_ in`, `SyncOrder\*Request`, `"\*"`); the same text
+test("0.28.1: markdown backslash escapes are no edit of a task: set hash, canonical lines, tasks diff", () => {
+  const T = (ac) => QUICK().replace('Then the subject reads "Password reset"', `Then ${ac}`);
+  const plain = T('a % or _ in the value and SyncOrder*Request and If-None-Match "*" stay');
+  const esc = T('a % or \\_ in the value and SyncOrder\\*Request and If-None-Match "\\*" stay');
+  assert.notEqual(plain, esc);
+  assert.equal(setOf(esc).set, setOf(plain).set);
+  assert.deepEqual(setOf(esc).tasks["QFLT-T1"].lines, setOf(plain).tasks["QFLT-T1"].lines);
+  // the 0.27–0.28.0 hashes (escapes count) are kept beside, for an approved part written then
+  const e = setOf(esc).tasks["QFLT-T1"], p = setOf(plain).tasks["QFLT-T1"];
+  assert.notEqual(e.wrap.hash, e.hash); assert.notEqual(e.wrap.loose, e.loose);
+  assert.deepEqual([p.wrap.hash, p.wrap.loose], [p.hash, p.loose], "no escape: the same hash in both forms");
+  assert.equal(e.wrap.hash, h(wrapCanonTask(esc.split("\n").slice(esc.split("\n").findIndex((l) => l.startsWith("## QFLT-T1"))), "QFLT-T1").join("\n")));
+  // a backslash in a code span is content
+  assert.notEqual(setOf(T("`a\\_b` stays")).set, setOf(T("`a_b` stays")).set);
+  // the round snapshot of the unescaped file reads the escaped one as unchanged (tasks diff)
+  const root = project();
+  W(root, ".hitl/tasks/quick-fix-label-typo.md", plain);
+  W(root, ".hitl/tasks/quick-fix-label-typo-brief.md", BRIEF({ head: "> quick: quick-fix-label-typo | key: QFLT | kind: tasks | set: — | status: open | round: 1 | updated: 2026-12-14", title: "QFLT" }).replace(/## Tasks \(1\)[\s\S]*?\n\n(?=## Notes)/, ""));
+  assert.equal(cli(root, "tasks", "gate", "QFLT", "--write", "--json").code, 0);
+  W(root, ".hitl/tasks/quick-fix-label-typo.md", esc);
+  assert.deepEqual(cli(root, "tasks", "diff", "QFLT", "--json").json().lines, []);
+});
+
+test("0.28.1: an approved part written by 0.27–0.28.0 over escaped text, or by 0.28.1 before prettier escaped it, holds nothing", () => {
+  const root = project();
+  const tasksRel = `${PWR}/tasks.md`;
+  const addEsc = (t, s) => t.replace("Then sign-in works with it", `Then sign-in works with it ${s}`);
+  W(root, `${PWR}/tasks-brief.md`, BRIEF().replace("status: open", "status: done"));
+  // 1. baseline over the unescaped text, then prettier escapes it: no hold
+  W(root, tasksRel, addEsc(R(root, tasksRel), "(a % or _ in the value)"));
+  assert.equal(cli(root, "tasks", "baseline", "feat-password-reset", "--json").json().ok, true);
+  W(root, tasksRel, R(root, tasksRel).replace("or _ in", "or \\_ in"));
+  answer(root, (t) => t.replace("status: done", "status: open"));
+  assert.equal(cli(root, "status", "--json").json().tasks["PWR-T2"].tasksHold, undefined);
+  // 2. the approved part holds the 0.28.0 hash of the escaped, wrapped text (escapes counted, line breaks not): no hold
+  W(root, tasksRel, R(root, tasksRel).replace("works with it (a % or", "works with it\n  (a % or"));
+  const snapRel = `${PWR}/.tasks-round.json`;
+  const snap = JSON.parse(R(root, snapRel));
+  const cur = setOf(R(root, tasksRel)).tasks["PWR-T2"];
+  assert.equal(new Set([cur.loose, cur.wrap.loose, cur.legacy.loose]).size, 3, "three forms, three hashes");
+  W(root, snapRel, JSON.stringify({ ...snap, approved: { ...snap.approved, tasks: { ...snap.approved.tasks, "PWR-T2": cur.wrap.loose } } }));
+  assert.equal(cli(root, "status", "--json").json().tasks["PWR-T2"].tasksHold, undefined);
+  // a real edit is still held
+  W(root, tasksRel, R(root, tasksRel).replace("sign-in works with it", "sign-in works with the new one"));
+  assert.equal(cli(root, "status", "--json").json().tasks["PWR-T2"].tasksHold.reason, "update");
 });
 
 test("cheap late edits: on an approved set, prio, blocked-by and risk edits are not held and do not refuse the approval; an AC edit does", () => {

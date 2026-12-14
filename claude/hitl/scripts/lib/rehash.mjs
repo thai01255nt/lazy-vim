@@ -1,25 +1,29 @@
 // 0.28 `hitl-index rehash`: stored markdown hashes taken before 0.27 (line breaks count) rewritten to the 0.27
 // wrap-stable form, so a file a formatter rewrapped after the hash was stored no longer reads as changed (a false
 // BASE_CHANGED at merge/archive, a spec note whose refs read as changed, a task held in an open tasks brief update).
+// 0.28.1: the current form also drops markdown backslash escapes (`\_`, `\*` … that prettier adds; specmd unescapeMd),
+// so hashes taken by 0.27–0.28.0 (escapes count) are rewritten too, and scenario/decision note refs hashed with their
+// escapes (every form before 0.28.1).
 // A stored hash `s` is rewritten only with a proof that it was taken over the same content:
 //   there is a text Y with oldForm(Y) === s and newForm(Y) === newForm(current text)
-// newForm is the 0.27 canonical form (canonicalBlock, canonTask), the one 0.27 already compares new hashes in, so a
-// rewrite never accepts more than a hash written by 0.27 would have. Y comes from a few candidates built from the
-// current text (as is; one logical line per physical line; paragraphs broken at sentence ends; `**x**` written back as
-// `__x__`, what prettier makes of `__init__`); they only widen what can be proven, the two equalities decide.
+// newForm is the current canonical form (canonicalBlock, canonTask), the one hashMatches/tasksHolds already compare new
+// hashes in, so a rewrite never accepts more than a hash written now would have. Y comes from a few candidates built
+// from the current text (as is; one logical line per physical line; paragraphs broken at sentence ends; `**x**` written
+// back as `__x__`, what prettier makes of `__init__`; each also with its backslash escapes dropped); they only widen what
+// can be proven, the two equalities decide.
 // Stores: <change>/.base.json; notes' `<!-- hitl {"base":…} -->` (requirement/rule refs; scenario and decision refs hash
-// parsed fields, the same in every form); the `approved` part of `.tasks-round.json` / `tasks/.quick-<slug>-round.json`.
+// parsed fields, the same in every wrap form); the `approved` part of `.tasks-round.json` / `tasks/.quick-<slug>-round.json`.
 // Not rewritten: a round's own `tasks[T].lines` (compared after a second canonTask pass on both sides: already
-// wrap-stable) and the `set:` of the tasks brief header (shown only; the next `tasks gate --write` sets it).
+// wrap- and escape-stable) and the `set:` of the tasks brief header (shown only; the next `tasks gate --write` sets it).
 import { join } from "node:path";
 import { readText, readJson, writeTextAtomic, writeJsonAtomic, stableJson, withIndexLock } from "./fsutil.mjs";
 import { h } from "./hash.mjs";
 import { logicalLines } from "./mdlines.mjs";
-import { SPEC_KEYS, SPEC_SPLIT, blockHash, canonicalBlock, lineBlockHash, lineCanonicalBlock, legacyBlockHash } from "./specmd.mjs";
+import { SPEC_KEYS, SPEC_SPLIT, blockHash, canonicalBlock, lineBlockHash, lineCanonicalBlock, legacyBlockHash, unescapeText, wrapBlockHash, wrapCanonicalBlock } from "./specmd.mjs";
 import { BASE_SCHEMA, effectiveView, findInView, readActiveChanges, readLiving } from "./changes.mjs";
 import { refHash, refKind, shortHash } from "./notes.mjs";
 import { TASKS_LINES } from "./tasksmd.mjs";
-import { canonTask, lineCanonTask, looseLines, setHash, setOf, taskSections, tasksTargets } from "./tasksbrief.mjs";
+import { canonTask, lineCanonTask, looseLines, setHash, setOf, taskSections, tasksTargets, wrapCanonTask } from "./tasksbrief.mjs";
 
 export const REHASH_SCHEMA = "hitl.rehash/1";
 const SPEC_OPTS = { list: true, quote: true, paragraphs: true, keys: SPEC_KEYS, split: SPEC_SPLIT, quoteSplit: [] };
@@ -32,6 +36,14 @@ const STAR = /\*\*([A-Za-z0-9]\w*)\*\*/g;
 // ---------------------------------------------------------------- candidates
 /** Texts Y the stored hash may have been taken over, built from the current text: [{via, text}] (lazy). */
 export function* candidates(text, opts) {
+  // 0.28.1: each also without its backslash escapes (a hash taken before a formatter escaped `_`, `*` …)
+  const esc = /\\[!-/:-@[-`{-~]/.test(text);
+  for (const y of baseCandidates(text, opts)) {
+    yield y;
+    if (esc) yield { via: `${y.via} + escapes dropped`, text: unescapeText(y.text) };
+  }
+}
+function* baseCandidates(text, opts) {
   yield { via: "as is", text };
   yield* unwrapped(text, opts, null);
   if ((opts.split || []).length) yield* unwrapped(text, { ...opts, split: [] }, "keys kept joined");
@@ -56,6 +68,7 @@ export function proveBlock(stored, text) {
   const want = canonicalBlock(text);
   for (const y of candidates(text, SPEC_OPTS)) {
     if (canonicalBlock(y.text) !== want) continue;
+    if (wrapBlockHash(y.text) === stored) return { form: "0.27–0.28.0", via: y.via };
     if (lineBlockHash(y.text) === stored) return { form: "0.14.1–0.26", via: y.via };
     if (legacyBlockHash(y.text) === stored) return { form: "≤ 0.14.0", via: y.via };
   }
@@ -66,6 +79,7 @@ export function proveNote(stored, text) {
   const want = canonicalBlock(text);
   for (const y of candidates(text, SPEC_OPTS)) {
     if (canonicalBlock(y.text) !== want) continue;
+    if (shortHash(wrapCanonicalBlock(y.text)) === stored) return { form: "0.27–0.28.0", via: y.via };
     if (shortHash(lineCanonicalBlock(y.text)) === stored) return { form: "0.14.1–0.26", via: y.via };
     if (shortHash(y.text) === stored) return { form: "≤ 0.14.0", via: y.via };
   }
@@ -77,6 +91,8 @@ export function proveTask(stored, sectionLines, id, loose) {
   for (const y of candidates(sectionLines.join("\n"), TASK_OPTS)) {
     const yl = y.text.split("\n");
     if (JSON.stringify(canonTask(yl, id)) !== want) continue;
+    const wrap = wrapCanonTask(yl, id);
+    if (h((loose ? looseLines(wrap) : wrap).join("\n")) === stored) return { form: "0.27–0.28.0", via: y.via };
     const old = lineCanonTask(yl, id);
     if (h((loose ? looseLines(old) : old).join("\n")) === stored) return { form: "≤ 0.26", via: y.via };
   }
@@ -134,6 +150,10 @@ export async function planRehash(root, { change = null } = {}) {
         const now = refHash(ref, ctx);
         if (now === null) { add("note", file, r, "gone"); continue; }
         if (s === now) { add("note", file, r, "current"); continue; }
+        // 0.28.1: the same text hashed with its backslash escapes (a scenario or decision ref: every form before 0.28.1)
+        if (refKind(ref) === "decision" || findInView(ctx.view, ref)?.scenario) {
+          if (refHash(ref, ctx, { wrap: true }) === s) { meta.base[ref] = now; changed = true; add("note", file, r, "rehashed", { form: "≤ 0.28.0", via: "as is" }); continue; }
+        }
         const hit = refKind(ref) === "spec" ? findInView(ctx.view, ref) : null;
         if (!hit || hit.scenario) { add("note", file, r, "changed", { why: refKind(ref) === "decision" ? "decision" : "scenario" }); continue; }
         const p = proveNote(s, hit.block.text || "");

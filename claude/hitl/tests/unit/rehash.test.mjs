@@ -9,12 +9,12 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { cli } from "./notes.test.mjs";
-import { parseLivingSpec, lineBlockHash, lineCanonicalBlock, blockHash, hashMatches, canonicalBlock } from "../../scripts/lib/specmd.mjs";
-import { renderNotes, shortHash, changedSinceNoted, refHash } from "../../scripts/lib/notes.mjs";
+import { parseLivingSpec, lineBlockHash, lineCanonicalBlock, blockHash, hashMatches, canonicalBlock, wrapBlockHash, wrapCanonicalBlock } from "../../scripts/lib/specmd.mjs";
+import { renderNotes, shortHash, changedSinceNoted, refHash, parseNotes } from "../../scripts/lib/notes.mjs";
 import { h } from "../../scripts/lib/hash.mjs";
 import { lineCanonTask, looseLines, setOf, taskSections, tasksHolds } from "../../scripts/lib/tasksbrief.mjs";
 import { readActiveChanges, readLiving, effectiveView, findInView } from "../../scripts/lib/changes.mjs";
-import { candidates, proveBlock, rehash } from "../../scripts/lib/rehash.mjs";
+import { candidates, proveBlock, proveTask, rehash } from "../../scripts/lib/rehash.mjs";
 import { readTasks } from "../../scripts/lib/tasksmd.mjs";
 
 const FIX = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../fixtures/spec-app");
@@ -134,6 +134,69 @@ test("rehash: a text not rewrapped gets the 0.27 hash too; a decision ref is nev
   assert.equal(meta.base["TFA-R1"], refHash("TFA-R1", { view: effectiveView(await readLiving(root), ch), findInView, design: ch.design }));
 });
 
+// 0.28.1: the current form drops markdown backslash escapes; hashes 0.27–0.28.0 took over escaped text match as they are
+// (hashMatches, tasksHolds, the note guard) and rehash rewrites them; a ≤ 0.26 hash of the text before prettier escaped it
+// is proven with the escapes dropped
+const ESC = " It holds a % or \\_ in the value."; // as prettier writes "a % or _ in the value" (a lone underscore)
+async function escProject(store) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "hitl-rehash-esc-"));
+  fs.cpSync(FIX, root, { recursive: true });
+  sub(root, LIVING, OLD_STMT, PLAIN_STMT + ESC);
+  sub(root, LIVING, R2, PLAIN_R2 + ESC); // TFA-R1: a block this change does not touch (a note hashes the effective view)
+  sub(root, LIVING, "- THEN they are asked for a one-time code", "- THEN they are asked for a one-time code (a % or \\_ in it)");
+  sub(root, `${CH}/tasks.md`, "**Why**: single-use hashed token (PWR-D1)", PLAIN_WHY + ESC);
+  sub(root, `${CH}/design.md`, "Normalise emails to lower case at the boundary", "Normalise emails (a % or \\_ in them) to lower case");
+  const ch = (await readActiveChanges(root)).find((c) => c.id === "feat-password-reset");
+  const ctx = { view: effectiveView(await readLiving(root), ch), findInView, design: ch.design };
+  const lb = block(root, "LACC-R1"), tb = block(root, "TFA-R1");
+  const sec = taskSections(rd(root, `${CH}/tasks.md`)).get("PWR-T1");
+  const set = setOf(rd(root, `${CH}/tasks.md`));
+  const st = store({ lb, tb, sec, set, ctx });
+  wr(root, `${CH}/.base.json`, JSON.stringify({ blocks: { "LACC-R1": st.base }, schema: "hitl.spec-base/1" }, null, 2) + "\n");
+  wr(root, `${CH}/notes.md`, renderNotes("feat-password-reset", [{ id: "N-1", title: "Session length", kind: "spec", refs: Object.keys(st.note), refTitles: {}, status: "open",
+    deferredTo: null, from: "user", at: "2026-11-01", acks: [], reason: null, resolved: null, text: "Say how long a session lasts.", meta: { base: st.note } }]));
+  const approved = { at: "2026-11-01", mode: "loose", round: 1, set: "000000000000", tasks: Object.fromEntries(Object.keys(set.tasks).map((id) => [id, set.tasks[id].loose])) };
+  approved.tasks["PWR-T1"] = st.task;
+  wr(root, `${CH}/.tasks-round.json`, JSON.stringify({ schema: "hitl.tasks-round/1", target: "feat-password-reset", round: 1, at: "2026-11-01", set: set.set, tasks: set.tasks, approved }, null, 2) + "\n");
+  wr(root, `${CH}/tasks-brief.md`, "# Tasks brief — feat-password-reset\n\n> change: feat-password-reset | key: PWR | kind: tasks | set: — | status: open | round: 2 | updated: 2026-11-02\n\n## Approve? (needs its own Y)\n\n>\n");
+  return { root, ctx };
+}
+
+test("0.28.1 rehash: hashes 0.27–0.28.0 took over escaped text are accepted as they are and rewritten (base, note refs incl. scenario and decision, tasks)", async () => {
+  const { root, ctx } = await escProject(({ lb, tb, sec, set, ctx }) => ({
+    base: wrapBlockHash(lb.livingText),
+    note: { "TFA-R1": shortHash(wrapCanonicalBlock(tb.text)), "TFA-R1.S1": refHash("TFA-R1.S1", ctx, { wrap: true }), "PWR-D2": refHash("PWR-D2", ctx, { wrap: true }) },
+    task: set.tasks["PWR-T1"].wrap.loose,
+  }));
+  for (const ref of ["TFA-R1", "TFA-R1.S1", "PWR-D2"]) assert.notEqual(refHash(ref, ctx), refHash(ref, ctx, { wrap: true }), `${ref}: escapes counted before 0.28.1`);
+  assert.deepEqual(await reports(root), { baseChanged: false, noteChanged: [], held: [] }, "no false report: the old form is still accepted");
+  const r = await rehash(root);
+  const by = Object.fromEntries(r.items.map((i) => [i.ref, i]));
+  assert.deepEqual(["LACC-R1", "N-1 TFA-R1", "N-1 TFA-R1.S1", "N-1 PWR-D2", "PWR-T1"].map((k) => [k, by[k]?.status, by[k]?.form]),
+    [["LACC-R1", "rehashed", "0.27–0.28.0"], ["N-1 TFA-R1", "rehashed", "0.27–0.28.0"], ["N-1 TFA-R1.S1", "rehashed", "≤ 0.28.0"], ["N-1 PWR-D2", "rehashed", "≤ 0.28.0"], ["PWR-T1", "rehashed", "0.27–0.28.0"]]);
+  assert.equal(JSON.parse(rd(root, `${CH}/.base.json`)).blocks["LACC-R1"], blockHash(block(root, "LACC-R1").livingText));
+  const meta = parseNotes(rd(root, `${CH}/notes.md`)).notes[0].meta;
+  assert.deepEqual(meta.base, { "TFA-R1": refHash("TFA-R1", ctx), "TFA-R1.S1": refHash("TFA-R1.S1", ctx), "PWR-D2": refHash("PWR-D2", ctx) });
+  assert.deepEqual(await reports(root), { baseChanged: false, noteChanged: [], held: [] });
+  assert.equal((await rehash(root)).counts.rehashed, 0, "a second run is a no-op");
+});
+
+test("0.28.1 rehash: a ≤ 0.26 hash of the text before prettier escaped it is proven with the escapes dropped; a real edit is not", async () => {
+  const unesc = (t) => t.replace(/\\_/g, "_");
+  const { root } = await escProject(({ lb, tb, sec }) => ({
+    base: lineBlockHash(unesc(lb.livingText)), note: { "TFA-R1": shortHash(lineCanonicalBlock(unesc(tb.text))) },
+    task: h(looseLines(lineCanonTask(sec.map(unesc), "PWR-T1")).join("\n")),
+  }));
+  assert.deepEqual(await reports(root), { baseChanged: true, noteChanged: ["TFA-R1"], held: ["PWR-T1"] }, "line breaks count in the ≤ 0.26 form");
+  assert.deepEqual(proveBlock(lineBlockHash(unesc(block(root, "LACC-R1").livingText)), block(root, "LACC-R1").livingText), { form: "0.14.1–0.26", via: "as is + escapes dropped" });
+  const sec = taskSections(rd(root, `${CH}/tasks.md`)).get("PWR-T1");
+  assert.equal(proveTask(h(looseLines(lineCanonTask(sec.map(unesc), "PWR-T1")).join("\n")), sec, "PWR-T1", true)?.via, "as is + escapes dropped");
+  assert.equal(proveBlock(lineBlockHash(unesc(block(root, "LACC-R1").livingText)), block(root, "LACC-R1").livingText.replace("value", "values")), null);
+  const r = await rehash(root);
+  assert.equal(r.counts.rehashed, 3);
+  assert.deepEqual(await reports(root), { baseChanged: false, noteChanged: [], held: [] });
+});
+
 test("hitl-index rehash: chat lines, --json, and the marker the SessionStart hook reads", async () => {
   const root = await project();
   const d = cli(root, "rehash", "--dry-run");
@@ -151,5 +214,5 @@ test("hitl-index rehash: chat lines, --json, and the marker the SessionStart hoo
   const fresh = await project();
   const hook2 = (await import("node:child_process")).spawnSync(process.execPath, [path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../scripts/hooks/session-start.mjs")],
     { input: JSON.stringify({ cwd: fresh, session_id: "t", hook_event_name: "SessionStart", source: "startup" }), encoding: "utf8", timeout: 30000 });
-  assert.match(hook2.stdout, /⚠️ HITL: 3 stored hash\(es\) predate 0\.27 and their files were reformatted — run hitl-index rehash/);
+  assert.match(hook2.stdout, /⚠️ HITL: 3 stored hash\(es\) predate 0\.28\.1 and their files were reformatted — run hitl-index rehash/);
 });

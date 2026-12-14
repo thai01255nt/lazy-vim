@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseLivingSpec, parseDelta, parseGlossary, parseProposal, parseDesign, blockHash, legacyBlockHash, hashMatches, bizLint, glossaryNames, findClarifications, artifactDecision, usedIds } from "../../scripts/lib/specmd.mjs";
+import { parseLivingSpec, parseDelta, parseGlossary, parseProposal, parseDesign, blockHash, legacyBlockHash, hashMatches, bizLint, glossaryNames, findClarifications, artifactDecision, usedIds,
+  canonicalBlock, wrapBlockHash, lineBlockHash, unescapeMd, unescapeText } from "../../scripts/lib/specmd.mjs";
 import { parseId, compareIds, allocate, rewriteIds, isChangeId, SPECREF_RE, today } from "../../scripts/lib/specids.mjs";
 
 const TPL = join(dirname(fileURLToPath(import.meta.url)), "../../shared/templates");
@@ -202,6 +203,63 @@ test("blockHash (0.14.1) is formatter-stable: blank lines, padding, table cells,
   assert.match(blockHash("x"), /^sha256:[0-9a-f]{64}$/);
   assert.equal(legacyBlockHash("a  \n\n\nb"), legacyBlockHash("a\n\nb"));
   assert.ok(hashMatches(legacyBlockHash("a\n\nb"), "a\n\nb") && hashMatches(blockHash("a\nb"), "a\n\nb") && !hashMatches(blockHash("a"), "b"));
+});
+
+// 0.28.1: prettier adds markdown backslash escapes (`a % or \_ in`, `SyncOrder\*Request`, `"\*"`) that render the same
+test("0.28.1 canonical form: backslash escapes of ASCII punctuation are dropped outside code spans and fences", () => {
+  const same = (a, b) => assert.equal(blockHash(a), blockHash(b), `${a} ≠ ${b}`);
+  const req = (t) => `### Requirement: FX-R1 Values\n\nThe system SHALL accept ${t}.`;
+  same(req("a % or \\_ in the value"), req("a % or _ in the value"));
+  same(req("a SyncOrder\\*Request"), req("a SyncOrder*Request"));
+  same(req('If-None-Match "\\*"'), req('If-None-Match "*"'));
+  same(req("\\[x\\] and \\<tag\\> and 1\\. and \\#5"), req("[x] and <tag> and 1. and #5"));
+  same("- \\+ one\n- two", "- + one\n- two");
+  // `\\` is one backslash; a backslash before anything else stays
+  assert.equal(unescapeMd("a \\\\_ b"), "a \\_ b");
+  assert.equal(unescapeMd("C:\\Users\\x and \\d+"), "C:\\Users\\x and \\d+");
+  assert.notEqual(blockHash(req("C:\\Users")), blockHash(req("C:Users")));
+  // inside a code span or a fence the backslash is content
+  assert.equal(unescapeMd("`a\\_b` and a\\_b"), "`a\\_b` and a_b");
+  assert.notEqual(blockHash(req("`a\\_b`")), blockHash(req("`a_b`")));
+  const fence = (t) => `### Requirement: FX-R1 Values\n\nThe system SHALL parse:\n\n\`\`\`\n${t}\n\`\`\``;
+  assert.notEqual(blockHash(fence("a\\_b")), blockHash(fence("a_b")));
+  assert.equal(unescapeText("x\\_y\n```\nx\\_y\n```\n<!-- x\\_y -->"), "x_y\n```\nx\\_y\n```\n<!-- x\\_y -->");
+  // a table cell's `\\|` stays a pipe inside the cell
+  assert.notEqual(canonicalBlock("| a \\| b |"), canonicalBlock("| a | b |"));
+  assert.equal(canonicalBlock("| a \\_ b |"), canonicalBlock("| a _ b |"));
+  // the known trade-off: `\\*b\\*` (literal stars) and `*b*` (emphasis) hash alike
+  same(req("a \\*b\\* c"), req("a *b* c"));
+});
+
+test("0.28.1 compatibility: a block without escapes keeps its hash; a 0.27–0.28.0 hash of a block with escapes still matches", () => {
+  for (const t of ["The system SHALL x.", "- WHEN a\n- THEN b __init__", "| a | b |\n|---|---|\n| 1 | 2 |", "a `x\\_y` b", "C:\\Users"]) {
+    assert.equal(blockHash(t), wrapBlockHash(t), t);
+  }
+  const esc = "### Requirement: FX-R1 Values\n\nThe system SHALL accept a % or \\_ in the value.";
+  assert.notEqual(blockHash(esc), wrapBlockHash(esc), "escapes counted in 0.27–0.28.0");
+  assert.ok(hashMatches(wrapBlockHash(esc), esc), "a base hash 0.28.0 stored over the escaped text");
+  assert.ok(hashMatches(blockHash(esc.replace("\\_", "_")), esc), "a hash stored before prettier escaped the text");
+  assert.ok(hashMatches(lineBlockHash(esc), esc) && hashMatches(legacyBlockHash(esc), esc));
+  assert.ok(!hashMatches(wrapBlockHash(esc), esc.replace("value", "values")));
+});
+
+test("0.28.1 glossary: an _Avoid_ label prettier wrote as \\_Avoid_: or *Avoid*: still lists the words to avoid", () => {
+  const g = (avoid) => parseGlossary(`# Glossary\n> updated: 2026-12-01\n\n### Term: Wildcard\nA key with a _ inside.\n${avoid} star, \\_ glob\n`, "GLOSSARY.md");
+  for (const a of ["_Avoid_:", "\\_Avoid_:", "*Avoid*:"]) assert.deepEqual(g(a).terms[0].avoid, ["star", "_ glob"], a);
+  // joined onto the definition by a wrapping formatter
+  const j = parseGlossary("# Glossary\n> updated: 2026-12-01\n\n### Term: Wildcard\nA key with a _ inside. \\_Avoid_: star\n", "GLOSSARY.md");
+  assert.deepEqual(j.terms[0].avoid, ["star"]);
+});
+
+test("0.28.1 living spec: a Retired IDs or Change History item a formatter wrapped keeps its continuation lines", () => {
+  const text = (retired, history) => `# Accounts\n\n> capability: accounts | updated: 2026-10-20\n\n## Requirements\n\n### Requirement: ACC-R1 Sign in\n\nThe system SHALL let a user sign in.\n\n#### Scenario: ACC-R1.S1 Signs in\n\n- WHEN a user signs in\n- THEN it works\n\n## Retired IDs\n\n${retired}\n\n## Change History\n\n${history}\n`;
+  const one = parseLivingSpec(text("- ACC-R4 Security questions — removed by feat-2fa (2026-10-20): replaced by two-factor sign-in\n- ACC-R5 Hints — removed by feat-2fa (2026-10-20): gone",
+    "- 2026-10-20 feat-2fa: +TFA-R1 -ACC-R4 (two-factor sign-in replaces security questions)\n- 2026-09-01 feat-signin: +ACC-R1"), "x");
+  const wrapped = parseLivingSpec(text("- ACC-R4 Security questions — removed by feat-2fa (2026-10-20): replaced by\n  two-factor sign-in\n- ACC-R5 Hints — removed by feat-2fa (2026-10-20): gone",
+    "- 2026-10-20 feat-2fa: +TFA-R1 -ACC-R4 (two-factor sign-in replaces security\n  questions)\n- 2026-09-01 feat-signin: +ACC-R1"), "x");
+  assert.deepEqual(wrapped.retired.map((r) => [r.id, r.title, r.raw]), one.retired.map((r) => [r.id, r.title, r.raw]));
+  assert.deepEqual(wrapped.history, one.history);
+  assert.equal(one.retired[0].raw, "- ACC-R4 Security questions — removed by feat-2fa (2026-10-20): replaced by two-factor sign-in");
 });
 
 test("bizLint flags code tokens, skips fences/meta/rule tables and glossary terms", () => {

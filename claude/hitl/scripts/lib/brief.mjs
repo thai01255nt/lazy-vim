@@ -4,7 +4,7 @@
 // unknown lines are ignored, a missing header falls back to the file name and the round headings.
 import { join } from "node:path";
 import { readText } from "./fsutil.mjs";
-import { logicalLines, findKey, unboldIdent } from "./mdlines.mjs";
+import { logicalLines, findKey, unboldIdent, unescapeKeys } from "./mdlines.mjs";
 
 export const BRIEF_SCHEMA = "hitl.brief/1";
 export const BRIEF_KINDS = ["plan", "design", "amend", "tasks"];
@@ -187,7 +187,8 @@ const newNotes = (round, line) => ({ ...newQuestion(0, "Notes", round, line), id
  */
 export function parseBrief(text, file = null) {
   // HTML comments (template guidance) are not content: blank them, keeping line numbers
-  const recs = unmergeQuoteTails(logicalLines(String(text ?? "").replace(/\r\n?/g, "\n").replace(/<!--[\s\S]*?-->/g, (m) => m.replace(/[^\n]/g, "")), BRIEF_LINES));
+  // 0.28.1: a label prettier escaped (`\_Rec:_` when a lone `_` stands in the paragraph) reads as the label
+  const recs = unmergeQuoteTails(logicalLines(unescapeKeys(String(text ?? "").replace(/\r\n?/g, "\n").replace(/<!--[\s\S]*?-->/g, (m) => m.replace(/[^\n]/g, ""))), BRIEF_LINES));
   const out = { schema: BRIEF_SCHEMA, file, kind: null, change: null, key: null, status: null, round: 0, updated: null, title: null,
     description: "", rounds: [], questions: [], close: null, openQuestions: [], counts: null, items: [] };
   const fromFile = /(?:^|\/)(plan|design|tasks)-brief\.md$/.exec(file || "");

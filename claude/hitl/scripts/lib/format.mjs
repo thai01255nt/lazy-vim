@@ -3,6 +3,10 @@
 // Config `commands.format`: "auto" (default: detect from the project's formatter config at hook time) | false or null
 // (off) | {glob: "cmd with {file}"} (explicit; a glob mapped to false or null formats nothing). `formatTimeoutMs`
 // bounds one run. Hashing (hash.mjs normalize) is unchanged, so locks written before 0.28 stay valid.
+// 0.28.1: the markdown documents under `.hitl/` (briefs, proposal, specs, design, tasks, notes, docs) are formatted too,
+// by a glob that matches them (a detected prettier adds `.hitl/**/*.md`; an explicit `**/*.md` counts), so the file
+// Claude leaves is what the developer's format-on-save would write; hitl reads such files the same (lib/mdlines.mjs,
+// specmd canonicalBlock).
 // Kept light (no index or lock imports): the post-edit hook loads it on every edit.
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
@@ -13,6 +17,8 @@ import { HITL_PREFIX } from "./paths.mjs";
 
 export const FORMAT_TIMEOUT_MS = 10000;
 const JS_GLOB = "**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}";
+/** 0.28.1: the markdown glob a detected prettier formats: hitl's own documents only (project docs stay as written). */
+export const HITL_MD_GLOB = `${HITL_PREFIX}**/*.md`;
 const PRETTIER_FILES = [".prettierrc", ...["json", "json5", "yaml", "yml", "toml", "js", "cjs", "mjs", "ts", "cts", "mts"].map((e) => `.prettierrc.${e}`),
   ...["js", "cjs", "mjs", "ts", "cts", "mts"].map((e) => `prettier.config.${e}`)];
 
@@ -55,8 +61,11 @@ export function detectFormatters(root) {
   const deps = { ...(pkg?.dependencies || {}), ...(pkg?.devDependencies || {}) };
   const prettierFile = PRETTIER_FILES.find((f) => isFile(join(root, f)));
   const biomeFile = ["biome.json", "biome.jsonc"].find((f) => isFile(join(root, f)));
-  if (prettierFile || pkg?.prettier || "prettier" in deps) add("prettier", JS_GLOB, "prettier --write {file}", prettierFile || "package.json");
+  const prettier = prettierFile || pkg?.prettier || "prettier" in deps;
+  if (prettier) add("prettier", JS_GLOB, "prettier --write {file}", prettierFile || "package.json");
   else if (biomeFile) add("biome", JS_GLOB, "biome format --write {file}", biomeFile);
+  // 0.28.1: hitl's markdown, as the editor's prettier formats it on save (biome does not format markdown)
+  if (prettier) add("prettier", HITL_MD_GLOB, "prettier --write {file}", prettierFile || "package.json");
   const pyproject = read(join(root, "pyproject.toml")) || "";
   const ruffToml = ["ruff.toml", ".ruff.toml"].find((f) => /^\s*\[format\]/m.test(read(join(root, f)) || ""));
   if (/^\s*\[tool\.ruff\.format\]/m.test(pyproject) || ruffToml) add("ruff", "**/*.py", "ruff format --quiet {file}", ruffToml || "pyproject.toml");
@@ -82,14 +91,25 @@ export function formatMap(root, config) {
 }
 
 /**
- * The command that formats `rel`, or null. `.hitl/` files are left alone unless a glob names `.hitl/` itself;
- * config.exclude (node_modules, dist, …) is never formatted. First matching glob wins (config key order).
+ * 0.28.1: a markdown document under `.hitl/` (brief, proposal, spec, design, tasks, notes, docs) — formatted by any glob
+ * that matches it. Not the tooling dirs: `.hitl/index/` and dot dirs or files (`.inbox/`, `.legacy/`).
+ */
+export const isHitlMarkdown = (rel) => String(rel).startsWith(HITL_PREFIX) && /\.md$/i.test(rel)
+  && !String(rel).slice(HITL_PREFIX.length).split("/").some((seg, i) => seg.startsWith(".") || (i === 0 && seg === "index"));
+
+/**
+ * The command that formats `rel`, or null. A `.hitl/` file is formatted only by a glob that names `.hitl/` itself, or
+ * (0.28.1) when it is a markdown document (isHitlMarkdown) by any glob that matches it; other `.hitl/` files (config,
+ * state, index, snapshots) never otherwise. config.exclude (node_modules, dist, …) is never formatted; its `.hitl/`
+ * entries are indexing excludes (the default `.hitl/**`) and do not apply here: a project keeps hitl files unformatted
+ * with a `.hitl/…` glob mapped to false. First matching glob wins (config key order).
  */
 export function formatCommandFor(root, rel, config) {
   if (!rel || rel.startsWith("../")) return null;
   if (matchGlob(rel, (config?.exclude || []).filter((g) => !g.startsWith(HITL_PREFIX)))) return null;
+  const hitl = rel.startsWith(HITL_PREFIX), md = hitl && isHitlMarkdown(rel);
   for (const [glob, cmd] of Object.entries(formatMap(root, config))) {
-    if (rel.startsWith(HITL_PREFIX) && !glob.startsWith(HITL_PREFIX)) continue;
+    if (hitl && !md && !glob.startsWith(HITL_PREFIX)) continue;
     if (matchGlob(rel, [glob])) return cmd && typeof cmd === "string" ? { glob, cmd } : null;
   }
   return null;

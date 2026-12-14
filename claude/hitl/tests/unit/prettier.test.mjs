@@ -12,11 +12,11 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { parseProposal, parseDelta, parseLivingSpec, parseDesign, parseGlossary, canonicalBlock } from "../../scripts/lib/specmd.mjs";
+import { parseProposal, parseDelta, parseLivingSpec, parseDesign, parseGlossary, canonicalBlock, blockHash } from "../../scripts/lib/specmd.mjs";
 import { parseTasksMd } from "../../scripts/lib/tasksmd.mjs";
 import { parseNotes } from "../../scripts/lib/notes.mjs";
 import { parseBrief } from "../../scripts/lib/brief.mjs";
-import { markApproved, approveQuestion } from "../../scripts/lib/tasksbrief.mjs";
+import { markApproved, approveQuestion, setOf } from "../../scripts/lib/tasksbrief.mjs";
 import { tidyMarkdown } from "../../scripts/lib/mdstyle.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -162,5 +162,54 @@ test("markApproved → prettier --prose-wrap always → parseBrief: still done, 
     const a = b.questions.find((x) => x.ownY === "approve");
     assert.deepEqual([b.status, b.round, b.updated, b.set], ["done", 2, "2026-12-31", "1234567890ab"], id);
     assert.deepEqual([a.answer, a.kind, a.recorded], ["Y", "accept", ["approved 2026-12-31"]], id);
+  }
+});
+
+// 0.28.1: a lone `_` or `*` in prose makes prettier add backslash escapes (`\\_`, `SyncOrder\\*Request`, `"\\*"`) and
+// rewrite hitl labels after it (`\\_Rec:_`, `*Assumed:*`); the same rendering → the same parse, hashes and CLI answers
+test("0.28.1: prettier's markdown escapes change no hash, parse or CLI answer (spec base, task set, note guard, brief labels)", { skip }, async () => {
+  const { readActiveChanges, readLiving, effectiveView, findInView } = await import("../../scripts/lib/changes.mjs");
+  const { changedSinceNoted } = await import("../../scripts/lib/notes.mjs");
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "hitl-prettier-esc-"));
+  fs.cpSync(path.join(ROOT, "tests/fixtures/spec-app"), root, { recursive: true });
+  const CH = ".hitl/changes/feat-password-reset", LIVING = ".hitl/specs/accounts/spec.md";
+  const rd = (f) => fs.readFileSync(path.join(root, f), "utf8");
+  const sub = (f, a, b) => { assert.ok(rd(f).includes(a), `${f}: ${a}`); fs.writeFileSync(path.join(root, f), rd(f).replace(a, b)); };
+  const INJ = ' (a % or _ in the value; SyncOrder*Request; If-None-Match "*")';
+  sub(LIVING, "the system SHALL sign them in.", `the system SHALL sign them in${INJ}.`);
+  sub(LIVING, "the system SHALL ask for a one-time code.", `the system SHALL ask for a one-time code${INJ}.`);
+  sub(`${CH}/tasks.md`, "Then sign-in works with it", `Then sign-in works with it${INJ}`);
+  sub(`${CH}/design.md`, "Normalise emails to lower case at the boundary", "Normalise emails (a % or _ in them) to lower case");
+  fs.copyFileSync(path.join(ROOT, "evals/fixtures/briefs/feat-password-reset/design-brief.md"), path.join(root, `${CH}/design-brief.md`));
+  sub(`${CH}/design-brief.md`, "_Rec:_ no new runtime dependency", "A key may hold a % or _ sign.\n_Rec:_ no new runtime dependency");
+  const cli = (...a) => JSON.parse(execFileSync(process.execPath, [CLI, ...a, "--json"], { cwd: root, encoding: "utf8" }));
+  // stores taken over the text as hitl wrote it: the base, a note on TFA-R1 and PWR-D2, the tasks round snapshot
+  cli("note", "add", "--change", "feat-password-reset", "--kind", "spec", "--refs", "TFA-R1,PWR-D2", "--text", "Check the code length.");
+  fs.writeFileSync(path.join(root, `${CH}/.base.json`), JSON.stringify({ schema: "hitl.spec-base/1",
+    blocks: Object.fromEntries(parseLivingSpec(rd(LIVING), LIVING).blocks.map((b) => [b.id, blockHash(b.livingText)])) }) + "\n");
+  sub(`${CH}/tasks.md`, "> status: approved", "> status: draft");
+  fs.writeFileSync(path.join(root, `${CH}/tasks-brief.md`), "# Tasks brief — feat-password-reset\n\n> change: feat-password-reset | key: PWR | kind: tasks | set: — | status: open | round: 1 | updated: 2026-12-14\n\n## Notes — change risk, order, prio, add/drop/merge tasks\n\n>\n\n## Approve? (needs its own Y)\n\n>\n");
+  cli("tasks", "gate", "feat-password-reset", "--write");
+  const answers = async () => {
+    const ch = (await readActiveChanges(root)).find((c) => c.id === "feat-password-reset");
+    const n = parseNotes(rd(`${CH}/notes.md`)).notes[0];
+    const brief = parseBrief(rd(`${CH}/design-brief.md`), "x/design-brief.md");
+    return {
+      merge: cli("spec", "merge", "feat-password-reset", "--dry-run").conflicts.map((c) => c.code),
+      note: changedSinceNoted(n, { view: effectiveView(await readLiving(root), ch), findInView, design: ch.design }).changed,
+      set: setOf(rd(`${CH}/tasks.md`)).set,
+      diff: cli("tasks", "diff", "feat-password-reset").lines,
+      brief: [brief.questions.map((q) => [q.id, q.kind, canonicalBlock(q.recommended ?? "")]), brief.rounds.map((r) => r.acceptAllLine)],
+    };
+  };
+  const before = await answers();
+  assert.deepEqual([before.merge, before.note, before.diff], [[], [], []]);
+  assert.ok(before.brief[0].some(([, , rec]) => rec.startsWith("no new runtime dependency")), "the Rec after the lone _ is read");
+  const files = [LIVING, `${CH}/tasks.md`, `${CH}/design.md`, `${CH}/design-brief.md`, `${CH}/notes.md`];
+  // each style formats the previous style's output: formatting twice is no edit either
+  for (const flags of [[], ...STYLES.slice(1).map((x) => x.flags), ["--prose-wrap", "always", "--print-width", "80"]]) {
+    execFileSync(PRETTIER, ["--write", "--no-config", ...flags, "--ignore-path", "", ...files], { cwd: root, stdio: "ignore" });
+    assert.match(rd(LIVING) + rd(`${CH}/tasks.md`), /\\_|\\\*/, `${flags.join(" ")}: prettier added escapes`);
+    assert.deepEqual(await answers(), before, flags.join(" ") || "default");
   }
 });
