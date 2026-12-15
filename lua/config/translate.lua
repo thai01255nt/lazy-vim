@@ -56,12 +56,18 @@ while :; do
     text+=$line
     break
   done
+  text=${text//$'\r'/$'\n'} # a pasted line break may arrive as CR
   [[ -z ${text//[[:space:]]/} ]] && continue
   history -s -- "$text"
   if LC_ALL=C.UTF-8 grep -q "[$VI_CHARS]" <<<"$text"; then to=en; else to=vi; fi
   printf '\033[1;36m→ %s\033[0m\n' "$to"
   stty -echo intr ^C 2>/dev/null
-  trans -b -no-ansi ":$to" "$text" </dev/null
+  out=$(trans -b -no-ansi ":$to" "$text" </dev/null)
+  if [[ -n ${out//[[:space:]]/} ]]; then
+    printf '%s\n' "$out"
+  else
+    printf '\033[33m(no translation: Google is refusing this IP for now, e.g. behind WARP/VPN; try again in a few minutes)\033[0m\n'
+  fi
   stty echo intr undef 2>/dev/null
   printf '\n'
 done
