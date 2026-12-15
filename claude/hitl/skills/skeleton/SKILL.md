@@ -19,6 +19,7 @@ Arguments: `$ARGUMENTS` — `<task-id>` and optional `--quick` (fast lane: no ga
 same as `--quick` but approves with `--by human-override`. Never add `--override` yourself.
 
 Never write business logic here. Bodies are TODO(impl) steps + the sentinel (or untouched existing code for `modify`).
+Data rows are the exception: written complete (step 3, "Data rows").
 
 ## 1. Select the task
 - `hitl-index tasks --json`. No task id given → use the first frontier task from `hitl-index status --json` and say `_Assumed:_ <T>`.
@@ -57,7 +58,7 @@ For each row (`@prio` = row number; it only breaks ties — implement order is c
   If another not-done task also has `TODO(impl)` lines in it, scope yours: `TODO(impl <T>): n. …`.
 - **new** → create it in the stated file, following file/naming patterns. Create the file only if the row says so
   (`creates file`) or the file is the row's stated path and does not exist.
-- Every target symbol gets:
+- Every target symbol gets (a data row: the intent and the tags only, see "Data rows" below):
   - intent docstring: what + business rule, params/returns/throws (prose lines). Keep the intent to what this
     symbol guarantees: a callee states its own rules; an orchestrator lists the outcome order and names the callee or enum
     (`already settled → checkAlreadySettled`, `statuses: SettleStatusEnum`); an enum alone defines each status.
@@ -74,8 +75,17 @@ For each row (`@prio` = row number; it only breaks ties — implement order is c
   clock), one method per external operation, return results. A behaviour a test could only see through a side channel
   → reshape the signature now and say so at the gate.
 - New classes that host the stubs: intent + `@task <T> @impl agent @status skeleton` (avoids ORPHAN), no sentinel
-  (`@impl test-author` for a class that hosts test support, such as a fake).
+  (`@impl test-author` for a class that hosts test support, such as a fake). A class with methods counts as the task's
+  code only through its methods: tag each method the task writes.
 - Types/interfaces used by signatures: full field types, no sentinel. Unknown fields → `// TODO(impl): define …`.
+- **Data rows** (a module constant, an enum, a class or type without methods: dataclass, TypedDict, TS interface /
+  enum / type alias): write the value, members or fields complete from the ACs and the spec; no `TODO(impl)` steps, no
+  sentinel. Intent + `@task <T> @impl <row owner> @status skeleton @prio <n>` like any target. It counts as the task's
+  code, so a task with only data needs no function: never invent one. `/hitl:approve <T> skeleton` locks its body (the
+  implementer cannot edit it). Only when a value is truly unknown, a `TODO(impl): define …` line inside it leaves that
+  part to the implementer. A Python module constant is indexed only when its name is UPPER_CASE or annotated `Final`;
+  its intent and tags go in a string literal right after the assignment (else a `#` block directly above it). A TS
+  plain `const` (not a function) is not indexed: it cannot be a `### Symbols` row.
 - A needed helper not in `### Symbols` → add a row to the task's `### Symbols` (same format, next number) and stub it;
   list it in its caller's `@calls` (that, not the row position, puts it before the caller in the work order);
   mention it at the gate. Never add helpers silently.
@@ -107,7 +117,10 @@ For each row (`@prio` = row number; it only breaks ties — implement order is c
    `IMPL_OWNER_FILE` (test support outside a test file, or `@impl agent` in a test file: move it, or keep it when it
    is meant to be there, e.g. a Rust `#[cfg(test)]` module, and say so in the gate),
    `AMBIGUOUS_REF` / unresolved `@calls`, `new`/`shared` ACs without a stub, `PARSE_ERROR`, ids in intent prose
-   (`INTENT_TASK_REF`).
+   (`INTENT_TASK_REF`), `TASK_NO_SYMBOL` (nothing tagged counts as the task's code: tag the methods the task writes,
+   not only their class; a Python constant needs an UPPER_CASE or `Final` name). `DATA_CHANGED` (data locked by an
+   earlier skeleton approval changed): keep it when the change is meant and list it at the gate (the human re-approves
+   with `/hitl:approve <T> skeleton <symbol>`), else restore the body.
 3. `hitl-index tasks --check --json` (Symbols refs must resolve).
    `hitl-index trace <T> --json`: fix every `block` item (DEC_UNKNOWN, AC_UNKNOWN, COVERS_UNRESOLVED). Gaps
    (`AC_NO_TEST`, `SYMBOL_NO_TEST`, …) are info at this stage; mention only real omissions at the gate.

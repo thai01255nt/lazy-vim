@@ -1,6 +1,7 @@
 # TS/JS skeleton patterns
 
 Rules: every target symbol gets intent docstring + reserved tags + numbered `TODO(impl):` steps + the sentinel throw.
+Data (an enum, an interface, a type alias) is the exception: written complete, see § Data.
 The sentinel text MUST start with `TODO(impl):` (the adapter detects `throw new Error("TODO(impl)…")`).
 Tags go on their own lines, never mixed with `@param/@returns/@throws` (see `../tag-grammar.md`).
 Step wording: each numbered step is a short intent label that says WHAT the block does (2-8 words, e.g.
@@ -101,6 +102,24 @@ export interface RegisterInput {
   password: string;
   // TODO(impl): define optional profile fields
 }
+```
+
+In a type tagged `@task <T>` (a data row, below), such a `TODO(impl)` line is implement work: the skeleton approval
+leaves that body unlocked and the implementer completes it.
+
+## Data: enum, interface, type alias (written complete)
+
+A `### Symbols` row that holds data (an `enum`, an `interface`, a `type` alias): write every member or field from the
+ACs and the spec; no steps, no sentinel. It counts as the task's code, so a task with only data needs no function.
+`/hitl:approve <T> skeleton` locks the body; a test of it may pass at the tests lock (`passes (data)`). A plain
+`const` that is not a function is not indexed: it cannot be a row (use an enum or a type, or the function that uses it).
+
+```ts
+/**
+ * How a customer pays; the value is the stored string.
+ * @task PWR-T5 @impl agent @status skeleton @prio 1
+ */
+export type PaymentMethod = "card" | "bank_transfer";
 ```
 
 ## Test stubs (one per `new` test-plan row; no assertions yet)

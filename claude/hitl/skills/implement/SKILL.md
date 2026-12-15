@@ -100,6 +100,8 @@ earlier, done task built is judged on <T>'s own TODO steps and tests), in **work
 (also `hitl-index status <T> --work-order`). Work order = callees before callers over the task's own `@calls` (cycles kept
 together), then `@prio`, then the `### Symbols` row. Never reorder it by `@prio` alone: a caller implemented before its
 callees only hits their sentinels.
+Data symbols (`tasks[T].data`: constants, enums, classes without methods, written complete in the skeleton) are never
+in the list either; a task with only data has nothing to implement (`tasks[T].next` says what follows).
 `@impl test-author` symbols (`tasks[T].testSupport`) are never in the list and `workOrder` leaves them out. One that
 is still a stub → _Stop:_ `Run /hitl:test <T>: it writes the test support`; one in `tasks[T].supportChanged` (changed
 since the tests lock) → _Stop:_ `<symbol> changed since the tests lock: /hitl:approve <T> tests re-locks it`.

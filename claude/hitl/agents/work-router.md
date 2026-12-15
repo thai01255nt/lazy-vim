@@ -44,8 +44,9 @@ Budget: ≤ 12 reads or commands. Stop as soon as one route clearly fits.
 3. `tdd` — a **reproducer** exists: a failing input you can state (`bug-repro`), or small logic whose expected output
    you can state; a fix in 1–2 functions; no `security`, `concurrency` or `data` tag; no spec or task needed afterwards.
    The reproducer is the one valuable test, so a one-function bug goes here, not to quick.
-4. `quick` — no reproducer to test (a wording, a constant, a log line): ≤ 1 function, no public interface, no risk tag,
-   no behaviour a BA cares about; worth a lock and trace. Its test plan usually says `none:` or `covered:`.
+4. `quick` — no reproducer to test (a wording, a constant, a log line): ≤ 1 function, or only constants or enum members
+   (no function), no public interface, no risk tag, no behaviour a BA cares about; worth a lock and trace. Its test plan
+   usually says `none:` or `covered:`.
 5. `plan` — anything else: a new feature, a behaviour change a BA cares about, several functions, a new concept.
 **Doubt**: a condition you are not sure holds does not hold, so the work falls to a later, heavier route (tdd → quick →
 plan). tdd and quick never compete: tdd needs a reproducer, quick has none. The CLI applies the same rule to your

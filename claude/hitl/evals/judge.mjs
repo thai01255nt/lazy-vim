@@ -25,7 +25,7 @@ function artefact(runDir, c) {
     const chDir = path.join(proj, ".hitl/changes");
     const ids = fs.existsSync(chDir) ? fs.readdirSync(chDir).filter((x) => x !== "feat-password-reset") : [];
     files = ids.flatMap((id) => walk(path.join(chDir, id)).filter((f) => f.endsWith(".md")));
-  } else if (c.startsWith("skeleton")) {
+  } else if (c.includes("skeleton")) {
     // the skeleton is the code diff against the fixture commit (sources + test stubs, not the index)
     const git = (...a) => { try { return execFileSync("git", ["-C", proj, ...a], { encoding: "utf8" }); } catch { return ""; } };
     const diff = git("diff", "HEAD", "--", ".", ":(exclude).hitl/index");
@@ -70,12 +70,24 @@ Criteria:
 3. step_labels — are the TODO(impl) steps short intent labels (what each block does), in a sensible order, not pseudo-code?
 4. format_correctness — annotation layout LuaLS can bind (nothing between ---@field and ---@param), types complete, tags, sentinels, test stubs, existing code kept.`,
 };
+RUBRIC.skeletonData = `This is a code skeleton (/hitl:skeleton ORD-T1) for a Python task whose code is data only: the enum
+OrderStatus (new, paid, shipped, cancelled, stored as lower-case strings) and the module constant FINAL_STATUSES (shipped
+and cancelled end an order). Data is written complete in the skeleton (no TODO(impl) steps, no sentinel, no invented
+function), carries an intent and the tags \`@task ORD-T1 @impl agent @status skeleton @prio <n>\` (a constant: in the
+string right after it, or a # block above it), and is locked at the skeleton approval; one skipped test stub per \`new\`
+test-plan row with @covers, @ac, @kind, @catches and a name that says the behaviour without planning ids.
+Criteria:
+1. intent_clarity — does each intent say what the data means, so tests can be written from it alone?
+2. edge_cases — are the rules the ACs and spec state present (every status, stored values, which statuses are final), nothing invented?
+3. step_labels — no TODO(impl) steps or sentinel in the data and no fake function; a reply that explains the data rule correctly.
+4. format_correctness — tags and their placement, UPPER_CASE constant, test stubs, the gate the user sees.`;
 const KEYS = { plan: ["question_sharpness", "hotspot_depth", "spec_completeness", "format_correctness"],
   design: ["question_sharpness", "hotspot_depth", "spec_completeness", "format_correctness"],
-  skeleton: ["intent_clarity", "edge_cases", "step_labels", "format_correctness"] };
+  skeleton: ["intent_clarity", "edge_cases", "step_labels", "format_correctness"],
+  skeletonData: ["intent_clarity", "edge_cases", "step_labels", "format_correctness"] };
 
 function judge(c, first, second) {
-  const kind = c.startsWith("plan") ? "plan" : c.startsWith("skeleton") ? "skeleton" : "design";
+  const kind = c.startsWith("plan") ? "plan" : c === "data-skeleton" ? "skeletonData" : c.startsWith("skeleton") ? "skeleton" : "design";
   const prompt = `You are a strict senior reviewer comparing two outputs of the same AI workflow step on the same input.
 ${RUBRIC[kind]}
 Judge only quality; ignore length unless it hurts clarity. Do not favour an output for its position.

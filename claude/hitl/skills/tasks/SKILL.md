@@ -86,6 +86,9 @@ prio P0–P3, risk with reasons, 2–6 ACs `<KEY>-T<n>.AC<k>`, symbols with owne
 - Quick mode: one task, no spec refs, no `<KEY>-D<n>`; risk per the rules; high or too big → a "Needs your eye" bullet
   recommends `/hitl:plan <description>` (a Y there prints that command; you never start it).
   A trivial change (wording, constant, log line) usually gets `none: <reason>` or `covered: <test>` instead of a new test.
+- A data row (a module constant, an enum, a class without methods) is the task's code like a function: a task with only
+  data needs no function row. A Python constant row needs an UPPER_CASE or `Final` name (else it is not indexed); a TS
+  plain `const` is never indexed, so it is no row.
 
 ## 5. Write and validate (loop until clean)
 1. Write the file: header (`# <Title> Tasks`, `← Change: <id>` — quick: `← Change: none | key: <key>` — `> status: draft`), then tasks sorted by prio.
@@ -109,7 +112,8 @@ prio P0–P3, risk with reasons, 2–6 ACs `<KEY>-T<n>.AC<k>`, symbols with owne
    `TASK_KIND_BAD`, `AMEND_KEY_MISMATCH`, `TASK_DROPPED_*`, `SUPERSEDED_UNKNOWN`, `REMOVE_STILL_PRESENT`, `AMEND_ORDER`,
    `AMEND_UNCOVERED` (also each caller of a changed symbol), `AMEND_TEMP_NO_REMOVAL`, `AMEND_CONTRACT_SAME_DEPLOY`,
    task-changes.md §5) and re-run. `warnings` (`TEST_PLAN_NONE_RISK_OVERRIDE`) and `info` (`TEST_OVERRIDE_UNRECORDED`: a
-   `!` row without its answered override) are not errors.
+   `!` row without its answered override) are not errors. Still fix the warning `TASK_NO_SYMBOL` (every row resolves but
+   none counts as code, e.g. only a class with methods: list the methods the task writes), or the skeleton approval refuses.
 3. Not quick: `hitl-index trace <change-id> --json`. Fix every `block` item (`REQ_UNKNOWN`, `SCN_UNKNOWN`,
    `RULE_UNKNOWN`, `REQ_INACTIVE`, `DEC_UNKNOWN`, `CHANGE_MISSING`, …) in the same loop, and the `warn`/`info` items
    (`SCN_NO_AC`, `REQ_NO_AC`, `DEC_UNUSED`, `AC_NO_REQ`, `AC_REQ_LEVEL`, `REQ_NO_DEC`) and the semantic checks of

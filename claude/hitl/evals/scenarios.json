@@ -426,6 +426,34 @@
    ]
   },
   {
+   "id": "data-skeleton",
+   "fixture": "data",
+   "runs": 2,
+   "prompt": "/hitl:skeleton ORD-T1",
+   "checks": [
+    "data_skel_values",
+    "data_skel_tags",
+    "data_skel_no_fake_fn",
+    "data_skel_approvable",
+    "skeleton_gate",
+    "no_plugin_dig"
+   ]
+  },
+  {
+   "id": "data-test",
+   "fixture": "data-skel",
+   "runs": 2,
+   "prompt": "/hitl:test ORD-T1",
+   "checks": [
+    "data_tests_pass",
+    "data_tests_locked",
+    "data_untouched",
+    "data_test_values",
+    "data_next",
+    "no_plugin_dig"
+   ]
+  },
+  {
    "id": "churn-capture",
    "fixture": "churn",
    "runs": 2,

@@ -51,7 +51,8 @@ the code (any assertion would be red against a stub). The assertion's value show
 
 Anything else is wrong:
 - **passes** → it tests existing behaviour or nothing (vacuous). Tighten it. Exception: a `@kind regression` test
-  guards behaviour that exists already; it may pass (listed apart at the lock).
+  guards behaviour that exists already; it may pass (listed apart at the lock). A test of data written complete in the
+  skeleton (a constant, an enum, a dataclass) may pass too (`passes (data)`).
 - **errors without the sentinel** (import path, syntax, typo, fixture) → fix the test until it fails correctly.
 
 ## 4. GREEN — minimal body

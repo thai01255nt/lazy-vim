@@ -28,6 +28,10 @@
 #                   report): skeleton approved and tests locked; callee buildReceipt and caller settleAndRecord are
 #                   both stubs and every FEE-T2 test enters through settleAndRecord, so /hitl:implement FEE-T2 writes
 #                   buildReceipt first and its tests still error at the settleAndRecord stub
+#         data      data-app (Python, stdlib unittest) with approved change feat-order-status: ORD-T1 is data only (0.29:
+#                   the enum OrderStatus and the constant FINAL_STATUSES in a new app/status.py, two ACs, risk low), todo
+#         data-skel = data + the skeleton of ORD-T1 (the enum and the constant written complete and tagged, two skipped
+#                   test stubs) approved by the human, so /hitl:test ORD-T1 fills tests that pass at the first lock
 #         churn-overlap = churn + two unlinked active changes on the same code (0.13.1, /hitl:overlap): feat-waive (premium
 #                   customers settle without the fee: contradicts FEE-R1) and feat-report (the monthly report shows the fee
 #                   of each settlement), both with a task on settle in src/settle.ts
@@ -157,6 +161,17 @@ case "$kind" in
       sed -i -e 's/settlement fee of 1/settlement fee of 2/' -e 's/- THEN the result is 11/- THEN the result is 12/' .hitl/changes/feat-fee/specs/billing/spec.md
       sed -i 's/Given 10 When settle Then 11/Given 10 When settle Then 12/' .hitl/changes/feat-fee/tasks.md
       CLI note apply --change feat-fee N-1 --impact FEE-R1.S2=behaviour --from "/hitl:plan feat-fee amend N-1" >/dev/null
+    fi
+    gitc ;;
+  data|data-skel)
+    cp -R "$HERE/data-app/." "$dest/"
+    cd "$dest"
+    CLI init --json >/dev/null; CLI index --all >/dev/null
+    if [ "$kind" = data-skel ]; then
+      cp -R "$HERE/data-skel/." .
+      CLI index --all >/dev/null
+      HITL_E2E=1 CLI approve ORD-T1 --stage skeleton --by human >/dev/null
+      CLI status --sync-tags >/dev/null
     fi
     gitc ;;
   lua)

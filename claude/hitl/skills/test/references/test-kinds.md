@@ -57,7 +57,8 @@ under test. If the fixture does not exist, write the test against the path and l
 ### regression
 Guards behaviour that exists already (a prefactor, an `## Unchanged behaviour` item, a characterization test before a
 change). Expected values come from the spec or the current, human-confirmed behaviour. It may **pass** at the first
-tests lock (every other kind must fail first); the lock lists it apart as "guards existing behaviour".
+tests lock (every other kind must fail first, except a test of data written in the skeleton: `passes (data)`); the
+lock lists it apart as "guards existing behaviour".
 
 ### metamorphic
 When the exact output is unknown but a relation between two runs is known: f(x) vs f(transform(x))

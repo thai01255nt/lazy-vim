@@ -1,6 +1,8 @@
 # HITL tag grammar
 
-Tags live in the symbol's docstring (JSDoc `/** */` in TS/JS, the docstring in Python).
+Tags live in the symbol's docstring (JSDoc `/** */` in TS/JS, the docstring in Python). A Python module constant has
+no docstring: its tags and intent come from the string literal right after the assignment, else from the `#` comment
+block directly above it (no blank line between).
 The parser is `scripts/lib/tags.mjs`; this file is documentation only.
 
 ## Contents

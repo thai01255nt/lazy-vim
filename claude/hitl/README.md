@@ -91,6 +91,29 @@ Khi plugin bật, `bin/hitl-index` nằm trên PATH của Bash tool. Ngoài Clau
 
 Bắt đầu trong một project: `/hitl:setup` (tạo `.hitl/`, dò lệnh test/lint/typecheck, index lần đầu).
 
+### Nâng cấp từ 0.29.0
+
+0.29.1: **prompt theo kịp luật symbol dữ liệu của 0.29.0.** CLI không đổi; chỉ skill, agent, template và eval:
+- `/hitl:skeleton` + `skeleton-py.md` / `skeleton-ts.md`: dòng `### Symbols` là dữ liệu (hằng số, enum, class/type
+  không method) được viết **đủ** trong skeleton, có intent và `@task <T> @impl … @status skeleton @prio <n>`, không bước
+  `TODO(impl)` hay sentinel, không bịa hàm; task chỉ có dữ liệu không cần hàm nào. Hằng số Python: tên HOA hoặc
+  `Final`, tag/intent trong chuỗi ngay sau phép gán (hoặc khối `#` liền trên, `tag-grammar.md`); `const` thường của TS
+  không được index. Dòng `TODO(impl): define …` trong type đã tag là việc của implementer. Bước 5 thêm `TASK_NO_SYMBOL`
+  (tag method task viết, không chỉ class) và `DATA_CHANGED`.
+- `/hitl:test` + agent `test-author` (+ `tdd-rules.md`, `test-kinds.md`): test của dữ liệu được **pass** ở lần khoá đầu
+  (dòng RED `passes (data)`), giữ kind của hàng test plan (không thành `@kind regression`), không bị sửa cho fail; task
+  chỉ có dữ liệu không qua `/hitl:implement`: _Next:_ là lệnh CLI in ra (`/hitl:review <T>` khi test pass).
+- `/hitl:approve` liệt kê dòng `passes (data)` và _Next:_ sau tests của task chỉ có dữ liệu lấy từ JSON `next`;
+  `/hitl:implement` nói `tasks[T].data` không bao giờ nằm trong work list; `/hitl:tasks` nói dòng hằng số Python cần tên
+  HOA hoặc `Final` và phải sửa cảnh báo `TASK_NO_SYMBOL`; `work-router`: `quick` cũng nhận việc chỉ có hằng số hoặc
+  member enum.
+- Eval: fixture `data` / `data-skel` (`evals/fixtures/data-app`, Python, task ORD-T1 = enum `OrderStatus` + hằng số
+  `FINAL_STATUSES`), case `data-skeleton` và `data-test`, check `no_plugin_dig` (không đọc README, `scripts/`, `tests/`
+  của plugin để tìm luật), rubric judge cho `data-skeleton`; chấm khô trong `tests/unit/data-evals.test.mjs`. A/B: prompt
+  0.29.0 ra kết quả đúng nhưng chỉ sau khi đọc README và `lock.mjs`/`py_index.py` (6/6 run trượt `no_plugin_dig`, đọc
+  ≈ 44k token file plugin); 0.29.1 6/6 pass, ≈ 11k token, rẻ hơn ≈ 24%. Các case cũ dùng prompt đã sửa (skeleton-lua,
+  tasks-*, impl-status, churn-approve-blocked, churn-reopen, before-blocked, go-auto-*) pass như nhau ở hai bản.
+
 ### Nâng cấp từ 0.28.x
 
 0.29.0: **task chỉ có dữ liệu (hằng số, enum, dataclass, interface) đi được hết skeleton → tests → done mà không cần

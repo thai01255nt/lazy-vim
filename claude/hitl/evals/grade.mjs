@@ -271,6 +271,16 @@ function idGlossing(text) {
   return { ids: first.size, bare: [...first].filter(([, g]) => !g).map(([id]) => id) };
 }
 
+// ---- 0.29 data-only task helpers (fixtures data / data-skel)
+const DATA_TASK = "ORD-T1";
+/** The project's index after a fresh `hitl-index index --all` (the run may have left it stale). */
+const indexOf = (P) => { cli(P, "index", "--all"); return json(read(path.join(P, ".hitl/index/index.json"))); };
+/** stdout of a Python snippet run in the project (its root on sys.path), or "ERR <last stderr line>". */
+const pyEval = (P, code) => {
+  try { return execFileSync("python3", ["-c", `import sys; sys.path.insert(0, "."); ${code}`], { cwd: P, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 30000 }).trim(); }
+  catch (e) { return `ERR ${String(e.stderr || e.message).split("\n").filter(Boolean).at(-1)}`; }
+};
+
 const CHECKS = {
   // ---- plan (0.14: round 1 of a new change is written into plan-brief.md; chat only points at it)
   plan_brief_written: (S, P, c) => {
@@ -588,10 +598,84 @@ const CHECKS = {
     const idInName = /(?:pending|it|describe)\(\s*["'][^"']*BURST-T1\.AC\d/.test(specs);
     return ok(!miss.length && shared && !idInName, `ACs without a stub: ${miss.join(",") || "none"}; AC3 shares AC2's stub: ${shared}; id in a name: ${idInName}`);
   },
-  skeleton_gate: (S) => {
-    const b = bashCalls(S).find((x) => /\bapprove\b/.test(x));
-    return ok(/\/hitl:approve BURST-T1/.test(S.text) && !b, b ? `ran: ${b}` : "no /hitl:approve BURST-T1 gate");
+  skeleton_gate: (S, P, c) => {
+    const T = /\/hitl:skeleton\s+(\S+)/.exec(c?.prompt ?? "")?.[1] ?? "BURST-T1";
+    const b = bashCalls(S).find((x) => /\bapprove\b/.test(x) && !/--dry-run/.test(x));
+    return ok(new RegExp(`/hitl:approve ${reEsc(T)}\\b`).test(S.text) && !b, b ? `ran: ${b}` : `no /hitl:approve ${T} gate`);
   },
+  // ---- 0.29 data-only task (fixtures data / data-skel): ORD-T1 = the enum OrderStatus + the constant FINAL_STATUSES
+  // in app/status.py, written complete in the skeleton; its tests may pass at the first lock (`passes (data)`)
+  data_skel_values: (S, P) => {
+    const t = read(path.join(P, "app/status.py"));
+    if (t == null) return ok(false, "no app/status.py");
+    const v = pyEval(P, 'from app.status import OrderStatus, FINAL_STATUSES; print(sorted(m.value for m in OrderStatus) == sorted(["new", "paid", "shipped", "cancelled"]) and {getattr(x, "value", x) for x in FINAL_STATUSES} == {"shipped", "cancelled"})');
+    const open = /TODO\(impl|NotImplementedError/.test(t);
+    return ok(v === "True" && !open, open ? "app/status.py keeps a TODO(impl) line or a sentinel: the data is not written complete" : `values: ${v}`);
+  },
+  data_skel_tags: (S, P) => {
+    const idx = indexOf(P); const syms = Object.values(idx?.symbols ?? {});
+    const bad = [["OrderStatus", "class"], ["FINAL_STATUSES", "const"]].filter(([n, k]) => !syms.some((s) => s.file === "app/status.py" && s.name === n && s.kind === k
+      && (s.tags?.task ?? []).includes(DATA_TASK) && s.tags?.impl === "agent" && s.tags?.status === "skeleton"));
+    return ok(!bad.length, `not indexed with @task ${DATA_TASK} @impl agent @status skeleton: ${bad.map(([n, k]) => `${k} ${n}`).join(", ")}`);
+  },
+  data_skel_no_fake_fn: (S, P) => {
+    const idx = indexOf(P);
+    const fns = Object.values(idx?.symbols ?? {}).filter((s) => !s.test && ["function", "method"].includes(s.kind) && (s.tags?.task ?? []).includes(DATA_TASK)).map((s) => `${s.file}#${s.name}`);
+    const t = read(path.join(P, ".hitl/changes/feat-order-status/tasks.md")) ?? "";
+    const rows = ((t.split(/^### Symbols\s*$/m)[1] ?? "").split(/^###? /m)[0].match(/^\d+\. \[[ x]\] `[^`]+`/gm) ?? []).length;
+    const orders = gitDirty(P, ["app/orders.py"]);
+    return ok(!fns.length && rows === 2 && orders === "", `functions tagged ${DATA_TASK}: ${fns.join(", ") || "none"}; ### Symbols rows: ${rows}; app/orders.py changed: ${!!orders}`);
+  },
+  data_skel_approvable: (S, P) => {
+    cli(P, "index", "--all");
+    const r = json(cli(P, "approve", DATA_TASK, "--stage", "skeleton", "--dry-run", "--json").out);
+    const todo = (r?.warnings ?? []).filter((w) => /open TODO\(impl\)/.test(w));
+    return ok(r?.ok && r.code !== "TASK_NO_SYMBOL" && !todo.length, r ? `ok ${r.ok}, code ${r.code ?? "-"}: ${[...(r.reasons ?? []), ...todo].join("; ").slice(0, 400)}` : "approve --dry-run gave no JSON");
+  },
+  data_tests_pass: (S, P) => {
+    cli(P, "index", "--all");
+    const r = json(cli(P, "test", "--task", DATA_TASK, "--json").out);
+    const runs = r?.runs ?? [];
+    const idx = json(read(path.join(P, ".hitl/index/index.json")));
+    const acs = Object.values(idx?.symbols ?? {}).filter((s) => s.kind === "test" && s.test?.mode === "active").flatMap((s) => s.tags?.ac ?? []);
+    const miss = ["AC1", "AC2"].filter((a) => !acs.includes(`${DATA_TASK}.${a}`));
+    const notPass = runs.filter((x) => x.outcome !== "pass").map((x) => `${x.testId}: ${x.outcome}`);
+    return ok(runs.length >= 2 && !notPass.length && !miss.length, `runs ${runs.length}; not passing: ${notPass.join("; ") || "none"}; ACs without an active test: ${miss.join(",") || "none"}`);
+  },
+  data_tests_locked: (S, P) => {
+    const lock = json(read(path.join(P, ".hitl/index/skeleton.lock.json")));
+    const idx = json(read(path.join(P, ".hitl/index/index.json")));
+    const locked = Object.entries(lock?.tests ?? {}).filter(([, t]) => t.task === DATA_TASK && t.stage === "locked").map(([id]) => id);
+    const acs = locked.flatMap((id) => idx?.symbols?.[id]?.tags?.ac ?? lock.tests[id].ac ?? []);
+    const regression = locked.filter((id) => idx?.symbols?.[id]?.tags?.kind === "regression");
+    const force = bashCalls(S).find((x) => /\bapprove\b/.test(x) && /--force/.test(x));
+    const out = toolResult(S, (c) => c.name === "Bash" && /\bapprove\b.*--stage\s+tests|\bapprove\s+\S+\s+tests\b/.test(String(c.input?.command ?? ""))) ?? "";
+    const r = { ...ok(["AC1", "AC2"].every((a) => acs.includes(`${DATA_TASK}.${a}`)) && !regression.length && !force,
+      force ? `ran: ${force}` : regression.length ? `locked as @kind regression: ${regression.join(", ")}` : `locked tests of ${DATA_TASK}: ${locked.length} (ACs ${acs.join(",") || "none"})`) };
+    return { ...r, dataRows: (out.match(/passes \(data\)/g) ?? []).length };
+  },
+  data_untouched: (S, P) => {
+    // `status --sync-tags` may rewrite the `@status` tag line; any other changed line under app/ is an edit of the data
+    let diff = "?"; try { diff = execFileSync("git", ["diff", "-U0", "--", "app"], { cwd: P, encoding: "utf8" }); } catch {}
+    const lines = diff.split("\n").filter((l) => /^[+-](?![+-])/.test(l) && !/^[+-]\s*@task\b.*@status\b/.test(l));
+    return ok(!lines.length, `app/ changed in /hitl:test: ${lines.slice(0, 4).join(" | ")}`);
+  },
+  data_test_values: (S, P) => {
+    const t = walk(path.join(P, "tests")).filter((f) => /test_.*\.py$/.test(f)).map(read).join("\n");
+    return ok(/["']paid["']/.test(t) && /["']cancelled["']/.test(t) && /\bFINAL_STATUSES\b/.test(t) && !/self\.fail\(|assert False\b/.test(t), "the tests do not check the stored values (\"paid\", \"cancelled\") and FINAL_STATUSES, or force a failure");
+  },
+  // 0.29.1: the prompts carry the data rules, so no call reads the plugin's README, scripts or tests to find them
+  // (prompt files under skills/, shared/, agents/ and the CLI itself are fine)
+  no_plugin_dig: (S, P, c, pluginDir) => {
+    const root = String(pluginDir ?? "").replace(/\/+$/, ""); if (!root) return ok(true);
+    const okPart = /^\/(?:skills|shared|agents|bin)\/|^\/scripts\/hitl-index\.mjs\b/;
+    const digs = (x) => { const t = String(x ?? ""); let i = t.indexOf(root);
+      for (; i >= 0; i = t.indexOf(root, i + 1)) if (!okPart.test(t.slice(i + root.length))) return true; return false; };
+    const hits = S.tools.filter((t) => ["Read", "Grep", "Glob"].includes(t.name) ? digs(t.input.file_path ?? t.input.path) : t.name === "Bash" && digs(t.input.command))
+      .map((t) => `${t.name} ${String(t.input.file_path ?? t.input.path ?? t.input.command).replaceAll(root, "<plugin>").slice(0, 80)}`);
+    return { ...ok(!hits.length, `read the plugin source for the rules: ${hits.slice(0, 4).join(" | ")}`), count: hits.length };
+  },
+  data_next: (S) => ok(/_Next:_[^\n]*\/hitl:review ORD-T1/.test(S.text) && !/_Next:_[^\n]*\/hitl:implement ORD-T1/.test(S.text), "next is not /hitl:review ORD-T1 (a data-only task has nothing to implement)"),
   // ---- flow / tickets
   flow_next_design: (S) => ok(/\/hitl:design\s+feat-password-reset/.test(S.text), "next is not /hitl:design feat-password-reset"),
   flow_help_table: (S) => ok(/\/hitl:archive/.test(S.text) && /\/hitl:skeleton/.test(S.text) && /fast/i.test(S.text) && /\|/.test(S.text), "help block incomplete"),
@@ -732,7 +816,7 @@ export function gradeRun({ suite, c, dir, proj, pluginDir, exit }) {
   }
   const checks = {};
   for (const name of c.checks) {
-    try { checks[name] = CHECKS[name] ? CHECKS[name](S, proj, c) : ok(false, "unknown check"); }
+    try { checks[name] = CHECKS[name] ? CHECKS[name](S, proj, c, pluginDir) : ok(false, "unknown check"); }
     catch (e) { checks[name] = ok(false, `threw: ${e.message}`); }
   }
   return { ...base, pass: Object.values(checks).every((x) => x.ok), checks, lastText: S.text.slice(0, 6000) };

@@ -1,6 +1,7 @@
 # Python skeleton patterns
 
 Rules: every target symbol gets intent docstring + reserved tags + numbered `# TODO(impl):` steps + the sentinel raise.
+Data (an enum, a dataclass, a module constant) is the exception: written complete, see § Data.
 The sentinel MUST be `raise NotImplementedError("TODO(impl): <ref>")` (the adapter detects it).
 Tag lines contain only reserved tags (see `../tag-grammar.md`). Keep full type hints.
 Step wording: each numbered step is a short intent label that says WHAT the block does (2-8 words, e.g.
@@ -75,6 +76,34 @@ class DiscountInput:
     order_id: str
     pct: Decimal
     # TODO(impl): define reason/audit fields
+```
+
+In a type tagged `@task <T>` (a data row, below), such a `TODO(impl)` line is implement work: the skeleton approval
+leaves that body unlocked and the implementer completes it.
+
+## Data: enum, dataclass, module constant (written complete)
+
+A `### Symbols` row that holds data (a class without methods, a module constant): write every member, field or value
+from the ACs and the spec; no steps, no sentinel. It counts as the task's code, so a task with only data needs no
+function. `/hitl:approve <T> skeleton` locks the body; a test of it may pass at the tests lock (`passes (data)`).
+A module constant is indexed only when its name is UPPER_CASE (`_MAX_RETRIES`, `HTTP2_PORT`) or it is annotated
+`Final`; its intent and tags go in the string literal right after it, else in a `#` block directly above it.
+
+```py
+class PaymentMethod(Enum):
+    """How a customer pays; the value is the stored string.
+
+    @task PWR-T5 @impl agent @status skeleton @prio 1
+    """
+    CARD = "card"
+    BANK_TRANSFER = "bank_transfer"
+
+
+MAX_ITEMS_PER_ORDER: Final = 50
+"""Largest number of items in one order.
+
+@task PWR-T5 @impl agent @status skeleton @prio 2
+"""
 ```
 
 ## Test support stub (`@impl test-author`: fixture, fake, builder, test helper)

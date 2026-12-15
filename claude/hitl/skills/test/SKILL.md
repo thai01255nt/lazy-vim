@@ -27,7 +27,8 @@ with `--by human-override`. Never add it yourself.
   Test support locked with the tests is protected the same way: to change it, the test-author rewrites it here and the
   human re-locks it with `/hitl:approve <T> tests` (`supportChanged` in `status <T> --json` lists one changed since).
 - **A test that passes against a stub is vacuous.** It proves nothing. Send it back. Exception: `@kind regression`
-  (guards existing behaviour) may pass; it is listed apart.
+  (guards existing behaviour) may pass; it is listed apart. Data is not a stub: a constant, an enum or a dataclass
+  written complete in the skeleton already holds its final value, so a test of it may pass (`passes (data)`).
 - **Tests come from the approved test plan.** The human decided in the tasks brief which ACs get a `new` test; extras
   need a named defect (`@catches`) and count against the budget (`new` rows + 2).
 - Results are data: `hitl-index test` exits 0 even when tests fail. Read the JSON, never the exit code alone.
@@ -71,7 +72,8 @@ with `--by human-override`. Never add it yourself.
    Test patterns (read first): ${CLAUDE_PLUGIN_ROOT}/shared/test-patterns.md, ${CLAUDE_PLUGIN_ROOT}/skills/tdd/tests.md, ${CLAUDE_PLUGIN_ROOT}/skills/tdd/mocking.md
    Test command: hitl-index test --task <T> --json
    Keep AC order (AC1 first). Names without planning ids. Every test must FAIL against the current stubs for the right
-   reason (@kind regression may pass). Extras only with @catches and a reason. Return the JSON from your Output section.
+   reason (@kind regression may pass; so may a test of data written in the skeleton: a constant, an enum, a dataclass).
+   Extras only with @catches and a reason. Return the JSON from your Output section.
    ```
 3. **RED check**: `hitl-index index <test files> --json`, then `hitl-index test --task <T> --json`. For every filled/added test:
    | outcome | verdict |
@@ -80,6 +82,7 @@ with `--by human-override`. Never add it yourself.
    | `error` with `TODO(impl)` in the message | ✅ red, sentinel reached (`reached-stub`: the assertion is not yet shown to work) |
    | `error` without the sentinel (import, syntax, type, fixture) | ❌ broken → bounce |
    | `pass`, `@kind regression` | ✅ guards existing behaviour (listed apart) |
+   | `pass`, a test of data (it covers only data symbols, `status <T> --json` `tasks[T].data`, or the task has no other code) | ✅ `passes (data)`: written complete in the skeleton (`approve <T> --stage tests --dry-run --json` `red` shows it) |
    | `pass` | ❌ vacuous (passes on a stub) → bounce |
    | `skip` / still `todo` | ❌ not filled → bounce |
    Also check: each `new`/`shared` AC has ≥1 active test (`@ac`), each extra in `added` has `@catches` and a reason,
@@ -114,7 +117,8 @@ with `--by human-override`. Never add it yourself.
      If the RED check is not clean, do not auto-lock: _Stop:_ show the failures.
    - `--override` (and the RED check is clean): `hitl-index approve <T> --stage tests --by human-override` (alone, no
      chaining), print `⚠️ _Fast_ tests locked by human override`. Same rule: a dirty RED check never locks.
-   - _Next:_ `/hitl:implement <T>` (after the approval for high risk).
+   - _Next:_ `/hitl:implement <T>` (after the approval for high risk). A task with only data has nothing to implement:
+     _Next:_ is the one the tests lock prints (`/hitl:review <T>` when its tests pass).
 
 ## Mode `run`
 

@@ -27,6 +27,9 @@ TESTS COME FIRST, FROM THE CONTRACT — AND THEY MUST FAIL ON THE STUBS FOR THE 
   If you cannot name one, do not write the test.
 - A test that passes against a stub is vacuous: fix it. An error that is not the stub sentinel `TODO(impl)` (import path,
   syntax, typo) is a broken test: fix it.
+- Data is not a stub. A constant, an enum or a dataclass that the contract pack shows in full (value, members, fields;
+  no sentinel) already holds its final value, so a test of it passes now: that is correct (the lock lists it
+  `passes (data)`). Keep the row's kind (not `@kind regression`); never weaken or break such a test to make it fail.
 
 ## Inputs (from the orchestrator prompt)
 
@@ -70,8 +73,9 @@ Optionally: mutation survivors to kill, or a review finding to reproduce.
    avoid word (§1); doubles by dependency (§3); enter at the row's seam (§5). Seam unreachable or wrong → `needsHuman`,
    never test a lower symbol silently.
 5. Run the test command. Read the whole output. Each of your tests must be `fail` (assertion) or `error` containing
-   `TODO(impl)` of a code symbol (a `@kind regression` test may pass). Fix any other that passes or errors for another
-   reason, including an error inside test support. Max 3 runs; then report what is left in `needsHuman`.
+   `TODO(impl)` of a code symbol (a `@kind regression` test, or a test of data, may pass). Fix any other that passes
+   or errors for another reason, including an error inside test support. Max 3 runs; then report what is left in
+   `needsHuman`.
 6. Mutation survivors: write a test that kills each survivor — it must **pass** on the real body and fail on the mutant;
    `@catches` names the mutant's defect. Prefer a new case in an existing table. Equivalent mutant (no observable
    change) → note it, no test.

@@ -80,7 +80,8 @@ Linked <symbol>: PWR-D1, ACC-R1.S1 — if the decision changed, amend the spec (
 The `Removed from lock` line: only when the JSON `changes.symbols.removed` / `changes.tests.removed` is non-empty (locked items of the task deleted or renamed in code).
 The `Renamed in lock` line: one entry per JSON `changes.symbols.renamed` item (`from → to`); empty → no line.
 The `Linked` line: one per entry of the JSON `specLinks` (skeleton re-approvals only); no `specLinks` → no line.
-Tests stage: from the JSON `red` (`ac · test · kind · result`, result `assertion-failed` | `reached-stub`),
+Tests stage: from the JSON `red` (`ac · test · kind · result`, result `assertion-failed` | `reached-stub` |
+`passes (data)`: a test of data written in the skeleton),
 `Guards existing behaviour:` for `passes (regression)` rows, and `Tests: <budget.tests> active · budget
 <budget.limit> (<budget.newRows> new rows + 2)` with the extras and their defects (⚠️ over budget: a warning, never a
 refusal). Deleted tests appear in `Removed from lock` (the approve path for a prune the human chose).
@@ -120,7 +121,8 @@ Task approvals print `_Note_ acked for <T>: N-k` (JSON `acked`) and one `⚠️`
 `_Next:_` (accept): `hitl-index status --json` `.next.command`.
 _Next:_
 - skeleton → `/hitl:test <T>`
-- tests → `/hitl:implement <T>`
+- tests → `/hitl:implement <T>`; a task with only data (constants, enums, dataclasses) has nothing to implement: the
+  JSON `next` (`/hitl:review <T>` when its tests pass)
 - done → the next frontier task from `hitl-index status --json` (`.next`), e.g. `/hitl:skeleton PWR-T13`
 
 ## 5. Ticket tracker (optional, fail-open; Linear, Jira or GitHub)
