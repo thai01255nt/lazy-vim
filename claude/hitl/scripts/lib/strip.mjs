@@ -5,12 +5,12 @@
 import { promises as fsp } from "node:fs";
 import { join } from "node:path";
 import { tagLine } from "./tags.mjs";
-import { loadApi, readLock, writeFileAtomic, taskSymbolIds, resolveWith, isTest } from "./lock.mjs";
+import { loadApi, readLock, writeFileAtomic, taskSymbolIds, resolveWith, isTest, isDataSymbol, methodHosts } from "./lock.mjs";
 import { readState } from "./state.mjs";
 import { computeStatuses } from "./status.mjs";
 
 export const STRIP_TAGS = new Set(["task", "impl", "status", "prio", "dec", "risk"]);
-const PREFIX = /^\s*(?:\*(?!\/)\s?|#\s?|\/\/\/?\s?)?/; // JSDoc " * ", "# ", "// "
+const PREFIX = /^\s*(?:\*(?!\/)\s?|#:?\s?|\/\/\/?\s?)?/; // JSDoc " * ", "# " (and "#: " above a Python constant), "// "
 const DELIM = /\/\*\*|\*\/|"""|'''/;
 const EMPTY = /^\s*(?:\/\*\*|\*\/|\*|"""|'''|#|\/\/\/?|\s)*$/;
 
@@ -79,6 +79,7 @@ export async function strip(root, { target, dryRun = false, config } = {}) {
   if (!done.length) return { ...out, error: `nothing to strip: ${out.notDone.map((t) => `${t.id} is ${t.status}`).join(", ")} (only done tasks)` };
 
   const picks = new Map(); // id -> task
+  const hosts = methodHosts(index);
   for (const task of done) {
     const rows = new Set((task.symbols || []).map((s) => resolveWith(api, index, s.ref, s.file)?.id).filter(Boolean));
     for (const id of taskSymbolIds(index, task.id, task, api)) {
@@ -86,7 +87,8 @@ export async function strip(root, { target, dryRun = false, config } = {}) {
       if (!S?.docSpan || isTest(S) || picks.has(id) || !Object.entries(S.tags || {}).some(([k, v]) => STRIP_TAGS.has(k) && (Array.isArray(v) ? v.length : v != null))) continue;
       const open = (S.tags.task || []).filter((t) => st(t) !== "done");
       if (open.length) { out.skipped.push({ id, reason: `also @task ${open.map((t) => `${t} (${st(t)})`).join(", ")}` }); continue; }
-      if (!rows.has(id) && S.kind !== "class") { out.skipped.push({ id, reason: `not in ### Symbols of ${task.id}: removing @task would drop it from the task` }); continue; }
+      // a class counts through its methods; 0.29: a class without methods is data, a task symbol like a function
+      if (!rows.has(id) && (S.kind !== "class" || isDataSymbol(index, id, hosts))) { out.skipped.push({ id, reason: `not in ### Symbols of ${task.id}: removing @task would drop it from the task` }); continue; }
       picks.set(id, task.id);
     }
   }

@@ -1,0 +1,75 @@
+{
+  "schema": "hitl.lock/2",
+  "symbols": {
+    "app/status.py#OrderStatus": {
+      "approvedAt": "2026-11-01T00:00:00.000Z",
+      "approvedBy": "human",
+      "impl": "agent",
+      "intent": "Lifecycle of an order.",
+      "intentHash": "fe387f9257224afe",
+      "intentLog": [
+        {
+          "at": "2026-11-01T00:00:00.000Z",
+          "lines": 1,
+          "stage": "skeleton",
+          "task": "FXOR-T1"
+        }
+      ],
+      "sigHash": "d4c10d573fbdd1dc",
+      "signature": "class OrderStatus(Enum)",
+      "task": "FXOR-T1",
+      "todoHash": "e3b0c44298fc1c14",
+      "todos": []
+    },
+    "app/svc.py#mark_paid": {
+      "approvedAt": "2026-11-01T00:00:00.000Z",
+      "approvedBy": "human",
+      "impl": "agent",
+      "intent": "Marks an order paid.",
+      "intentHash": "2db735ec68cc439d",
+      "intentLog": [
+        {
+          "at": "2026-11-01T00:00:00.000Z",
+          "lines": 1,
+          "stage": "skeleton",
+          "task": "FXOR-T1"
+        }
+      ],
+      "sigHash": "3f0d286339c08b17",
+      "signature": "def mark_paid(order)",
+      "task": "FXOR-T1",
+      "todoHash": "e3b0c44298fc1c14",
+      "todos": []
+    }
+  },
+  "tasks": {
+    "FXOR-T1": {
+      "doneAt": "2026-11-01T00:00:00.000Z",
+      "doneBodyHashes": {
+        "app/svc.py#mark_paid": "80d68cfc83367912"
+      },
+      "file": ".hitl/tasks/quick-fx-orders.md",
+      "risk": "low",
+      "skeletonAt": "2026-11-01T00:00:00.000Z",
+      "testsAt": "2026-11-01T00:00:00.000Z"
+    }
+  },
+  "tests": {
+    "tests/test_status.py#TestOrderStatus.test_paid_value": {
+      "ac": [
+        "FXOR-T1.AC1"
+      ],
+      "bodyHash": "8c0b870dc7160e7e",
+      "covers": [
+        "app/svc.py#mark_paid"
+      ],
+      "intentHash": "230332cb143fc428",
+      "kind": "example",
+      "lockedAt": "2026-11-01T00:00:00.000Z",
+      "lockedBy": "human",
+      "origin": "test-author",
+      "stage": "locked",
+      "task": "FXOR-T1"
+    }
+  }
+}

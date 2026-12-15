@@ -37,15 +37,18 @@ export function resolveImport(from, spec, lang, has) {
 const maps = new WeakMap();
 function nameMaps(index) {
   if (maps.has(index)) return maps.get(index);
-  const byName = new Map(), bySuffix = new Map(), tests = new Map();
+  const byName = new Map(), bySuffix = new Map(), tests = new Map(), consts = new Map();
   const add = (m, k, id) => { if (!m.has(k)) m.set(k, []); m.get(k).push(id); };
   for (const [id, s] of Object.entries(index.symbols)) {
     if (TEST_KINDS.has(s.kind)) { add(tests, s.name, id); continue; }
+    // 0.29: module constants (py-ast) answer a ref only when no other symbol does, so every ref that resolved
+    // before they were indexed resolves the same way
+    if (s.kind === "const") { add(consts, s.name, id); continue; }
     add(byName, s.name, id);
     const parts = s.name.split(".");
     for (let i = 1; i < parts.length; i++) add(bySuffix, parts.slice(i).join("."), id);
   }
-  const m = { byName, bySuffix, tests };
+  const m = { byName, bySuffix, tests, consts };
   maps.set(index, m);
   return m;
 }
@@ -55,8 +58,8 @@ export function resolveRef(index, ref, fromFile) {
   if (!index || !ref) return null;
   ref = String(ref).trim();
   if (ref.includes("#")) return index.symbols[ref] ? { id: ref } : null;
-  const { byName, bySuffix, tests } = nameMaps(index);
-  const c = byName.get(ref) || bySuffix.get(ref) || tests.get(ref) || [];
+  const { byName, bySuffix, tests, consts } = nameMaps(index);
+  const c = byName.get(ref) || bySuffix.get(ref) || tests.get(ref) || consts.get(ref) || [];
   if (c.length === 1) return { id: c[0] };
   if (!c.length) return null;
   if (fromFile) {
@@ -98,7 +101,8 @@ export function buildGraph(index) {
     ns.set(rel, n);
   }
   for (const [id, s] of Object.entries(symbols)) {
-    if (!s.parent && !TEST_KINDS.has(s.kind)) top.get(s.file)?.set(s.name, id);
+    // 0.29: a module constant is never a call target (calls to it stay unresolved, as before it was indexed)
+    if (!s.parent && !TEST_KINDS.has(s.kind) && s.kind !== "const") top.get(s.file)?.set(s.name, id);
     if (s.kind === "class" || s.kind === "type") push(classes, s.name.split(".").at(-1), id);
     if (s.kind === "method") push(methods, s.name.split(".").at(-1), id);
     if (s.kind === "function" && !s.parent) push(fns, s.name, id);
@@ -118,6 +122,7 @@ export function buildGraph(index) {
     const c = classes.get(type);
     return c && c.length === 1 ? c[0] : null;
   };
+  const callable = (id) => !!symbols[id] && symbols[id].kind !== "const";
   const member = (cls, name) => (cls && symbols[`${cls}.${name}`] ? `${cls}.${name}` : null);
   const unique = (m, name) => { const c = m.get(name); return c && c.length === 1 ? c[0] : null; };
 
@@ -127,14 +132,14 @@ export function buildGraph(index) {
       const t = top.get(F)?.get(name);
       if (t) return { id: t };
       const b = bind.get(F)?.get(name);
-      if (b && symbols[`${b.file}#${b.name}`]) return { id: `${b.file}#${b.name}` };
+      if (b && callable(`${b.file}#${b.name}`)) return { id: `${b.file}#${b.name}` };
       const u = unique(fns, name);
       return u ? { id: u, approx: true } : null;
     }
     let id = null;
     if (q === "this" || q === "self") id = s.kind === "method" ? member(s.parent, name) : null;
     else if (s.locals?.[q]) id = member(resolveClass(s.locals[q], F), name);
-    if (!id && ns.get(F)?.get(q)) { const cand = `${ns.get(F).get(q)}#${name}`; id = symbols[cand] ? cand : null; }
+    if (!id && ns.get(F)?.get(q)) { const cand = `${ns.get(F).get(q)}#${name}`; id = callable(cand) ? cand : null; }
     if (!id && /^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*$/.test(q) && !/^(this|self)\./.test(q)) id = member(resolveClass(q, F), name);
     if (id) return { id };
     if (GLOBALS.has(q.split(".")[0])) return null;

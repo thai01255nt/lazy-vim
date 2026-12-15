@@ -23,7 +23,7 @@ async function once(root, sid, key, line) {
 const lockedIn = (lock, rel) => {
   const mine = (id) => id.startsWith(`${rel}#`);
   return Object.keys(lock.symbols || {}).some(mine) || Object.keys(lock.tests || {}).some(mine)
-    || Object.values(lock.tasks || {}).some((t) => Object.keys(t?.doneBodyHashes || {}).some(mine));
+    || Object.values(lock.tasks || {}).some((t) => Object.keys(t?.doneBodyHashes || {}).some(mine) || Object.keys(t?.skeletonBodyHashes || {}).some(mine));
 };
 
 /**

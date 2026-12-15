@@ -545,6 +545,12 @@ async function main(input) {
     if (R === "implementer" && lsyms[S.id] && (!N || N.sigHash !== S.sigHash || N.intentHash !== S.intentHash || tagsKey(N.tags) !== tagsKey(S.tags))) {
       deny(`Locked contract ${ref}: signature, docstring and @tags are frozen; report contractIssue instead`);
     }
+    // 0.29: a data symbol (constant, enum, class/type without methods) locked by the skeleton approval of an open
+    // task: its value, members or fields are the contract
+    if (R === "implementer" && (!N || N.bodyHash !== S.bodyHash)
+      && Object.values((lock && lock.tasks) || {}).some((lt) => lt && !lt.doneAt && lt.skeletonBodyHashes && lt.skeletonBodyHashes[S.id])) {
+      deny(`Locked data ${ref}: its value, members or fields were approved with the skeleton; report contractIssue instead`);
+    }
   }
   // 0.12: the implementer never builds a task of a change that waits for another change (a note with `source:`)
   if (R === "implementer") {

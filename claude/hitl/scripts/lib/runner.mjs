@@ -4,7 +4,7 @@ import { promises as fsp } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadApi, resolveWith, taskSymbolIds, taskTestIds, coversOf, isTest, CODE_KINDS } from "./lock.mjs";
+import { loadApi, resolveWith, taskSymbolIds, taskTestIds, coversOf, isTest, CODE_KINDS, countsAsCode, isDataSymbol, methodHosts } from "./lock.mjs";
 import { coveredTestIds } from "./testplan.mjs";
 import { calleeClosure, testsFor, directCoverage, isFresh } from "./status.mjs";
 import { parseJUnit, matchCases } from "./junit.mjs";
@@ -54,10 +54,11 @@ export function selectTests(index, target, { tasks = [], api } = {}) {
   let symbolIds = []; let testIds = [];
   const cov = directCoverage(index);
   const testsOf = (ids) => { const s = new Set(); for (const id of ids) for (const t of testsFor(index, id, cov).tests) s.add(t); return s; };
+  const hosts = methodHosts(index); // 0.29: data symbols (constants, classes/types without methods) count as task code
   if (target.task) {
     const task = tasks.find((t) => t.id === target.task);
     if (!task && !Object.values(index.symbols).some((s) => (s.tags?.task || []).includes(target.task))) errors.push(`task ${target.task} not found`);
-    symbolIds = taskSymbolIds(index, target.task, task, api).filter((id) => CODE_KINDS.has(index.symbols[id].kind));
+    symbolIds = taskSymbolIds(index, target.task, task, api, hosts).filter((id) => countsAsCode(index, id, hosts));
     const s = testsOf(symbolIds); for (const t of taskTestIds(index, target.task, symbolIds)) s.add(t);
     // 0.16: the tests a `covered:` row of the task names run with it (they must pass at review)
     for (const t of coveredTestIds(index, task)) s.add(t);
@@ -68,19 +69,19 @@ export function selectTests(index, target, { tasks = [], api } = {}) {
     else if (r.ambiguous) errors.push(`symbol ${target.symbol} is ambiguous: ${r.ambiguous.join(", ")}`);
     else {
       const S = index.symbols[r.id];
-      symbolIds = S.kind === "class" ? Object.values(index.symbols).filter((m) => m.parent === r.id && CODE_KINDS.has(m.kind)).map((m) => m.id) : [r.id];
+      symbolIds = S.kind === "class" && !isDataSymbol(index, r.id, hosts) ? Object.values(index.symbols).filter((m) => m.parent === r.id && CODE_KINDS.has(m.kind)).map((m) => m.id) : [r.id];
       testIds = [...testsOf(symbolIds)];
     }
   } else if (target.files?.length) {
     const fs = new Set(target.files.map((f) => f.replace(/^\.\//, "")));
     const direct = Object.values(index.symbols).filter((s) => fs.has(s.file));
     testIds = direct.filter(isTest).map((s) => s.id);
-    symbolIds = direct.filter((s) => CODE_KINDS.has(s.kind)).map((s) => s.id);
+    symbolIds = direct.filter((s) => CODE_KINDS.has(s.kind) && (s.kind !== "const" || (s.tags?.task || []).length)).map((s) => s.id); // untagged constants: not reported
     for (const t of testsOf(symbolIds)) if (!testIds.includes(t)) testIds.push(t);
     for (const t of testIds) for (const c of coversOf(index, index.symbols[t])) if (!symbolIds.includes(c)) symbolIds.push(c);
   } else {
     testIds = Object.values(index.symbols).filter(isTest).map((s) => s.id);
-    symbolIds = Object.values(index.symbols).filter((s) => CODE_KINDS.has(s.kind) && ((s.tags?.task || []).length)).map((s) => s.id);
+    symbolIds = Object.values(index.symbols).filter((s) => (s.tags?.task || []).length && countsAsCode(index, s.id, hosts)).map((s) => s.id);
   }
   return { testIds: testIds.sort(), symbolIds: symbolIds.sort(), errors };
 }

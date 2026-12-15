@@ -6,7 +6,7 @@ import { loadConfig, testGlobsOf, isTestFile } from "./config.mjs";
 import { paths } from "./project.mjs";
 import { readJson } from "./fsutil.mjs";
 import { resolveRef } from "./graph.mjs";
-import { currentTask } from "./lock.mjs";
+import { currentTask, isDataSymbol, methodHosts } from "./lock.mjs";
 import { readTasks } from "./tasksmd.mjs";
 import { TASK_ID_RE } from "./specids.mjs";
 import { readPlanning, statusText } from "./planningmd.mjs";
@@ -32,6 +32,8 @@ export async function buildContext(root, target, { contract = false, budget = 12
   const tasks = await readTasks(root);
   const st = await statusesFor(index, lock, state, config, tasks);
   const S = index.symbols;
+  const hosts = methodHosts(index);
+  const isData = (id) => isDataSymbol(index, id, hosts); // 0.29: constants, classes/types without methods
   const statusOf = (id) => st?.symbols?.[id]?.status || S[id]?.tags?.status || "unknown";
   const lines = new Map();
   const fileLines = async (f) => {
@@ -49,7 +51,7 @@ export async function buildContext(root, target, { contract = false, budget = 12
       targets.push({ row: s, id: id || null });
     }
     for (const [id, s] of Object.entries(S)) // tagged helpers not listed in the task file
-      if (s.tags?.task?.includes(target) && !targets.some((t) => t.id === id) && (s.kind === "function" || s.kind === "method")) targets.push({ row: null, id });
+      if (s.tags?.task?.includes(target) && !targets.some((t) => t.id === id) && (s.kind === "function" || s.kind === "method" || isData(id))) targets.push({ row: null, id });
   } else {
     const r = resolveRef(index, target);
     if (!r) throw Object.assign(new Error(`unknown ref ${target}`), { code: 1 });
@@ -64,7 +66,8 @@ export async function buildContext(root, target, { contract = false, budget = 12
   const source = async (s) => {
     const L = await fileLines(s.file);
     const slice = (a, b) => L.slice(a - 1, b);
-    if (!contract || !s.bodySpan) return [...(s.docSpan && s.docSpan.end < s.span.start ? slice(s.docSpan.start, s.docSpan.end) : []), ...slice(s.span.start, s.span.end)].join("\n");
+    // 0.29: a data symbol's body (value, members, fields) is its contract: shown in full in a contract pack too
+    if (!contract || !s.bodySpan || isData(s.id)) return [...(s.docSpan && s.docSpan.end < s.span.start ? slice(s.docSpan.start, s.docSpan.end) : []), ...slice(s.span.start, s.span.end)].join("\n");
     const head = slice(s.span.start, s.bodySpan.start);
     const body = slice(s.bodySpan.start + 1, s.span.end);
     const indent = (body.find((l) => l.trim()) || "  ").match(/^\s*/)[0] || "  ";

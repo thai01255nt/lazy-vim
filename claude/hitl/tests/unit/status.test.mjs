@@ -196,17 +196,29 @@ test("sortTaskIds: numeric ids; with prio, P0 first and no prio last", async () 
     ["QT-T1", "QT-T2", "QT-T3", "QT-T11", "QT-T9", "QT-T10", "QT-T4"]);
 });
 
-test("class task targets without tracked members (enum rows) get a status and appear in targets, not symbols", () => {
+test("0.29: a class without methods (enum row) is a data symbol: it counts as task code, skeleton until the skeleton approval", () => {
   const E = "src/consts.py#Consts.StatusEnum", F = "src/svc.py#svc";
   const index = { symbols: {
     [E]: { id: E, name: "Consts.StatusEnum", kind: "class", file: "src/consts.py", tags: { task: ["QT-T1"], prio: 1 } },
     [F]: { id: F, name: "svc", kind: "function", file: "src/svc.py", tags: { task: ["QT-T1"], prio: 2 }, stub: true },
   } };
   const st = computeStatuses(index, null, null, {}, [{ id: "QT-T1", symbols: [] }]);
-  assert.equal(st.symbols[E].status, "wip");
-  assert.deepEqual(st.tasks["QT-T1"].symbols, [F]);
+  assert.equal(st.symbols[E].status, "skeleton");
+  assert.equal(st.tasks["QT-T1"].symbolStatus[E].data, true);
+  assert.deepEqual(st.tasks["QT-T1"].symbols, [E, F]);
   assert.deepEqual(st.tasks["QT-T1"].targets, [E, F]);
   assert.equal(st.tasks["QT-T1"].status, "skeleton");
+});
+
+test("0.29: a class with methods keeps the old rule (counts only through its methods)", () => {
+  const C = "src/svc.py#Svc", M = "src/svc.py#Svc.run";
+  const index = { symbols: {
+    [C]: { id: C, name: "Svc", kind: "class", file: "src/svc.py", tags: { task: ["QT-T1"] } },
+    [M]: { id: M, name: "Svc.run", kind: "method", parent: C, file: "src/svc.py", tags: { task: ["QT-T1"] }, stub: true },
+  } };
+  const st = computeStatuses(index, null, null, {}, [{ id: "QT-T1", symbols: [] }]);
+  assert.deepEqual(st.tasks["QT-T1"].symbols, [M]);
+  assert.equal(st.symbols[C].reasons[0], "min of members");
 });
 
 // a task symbol no test covers (no @covers, no callers): e.g. a decorator rename or a migration checked by hand

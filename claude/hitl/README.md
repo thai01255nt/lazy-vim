@@ -91,6 +91,59 @@ Khi plugin bật, `bin/hitl-index` nằm trên PATH của Bash tool. Ngoài Clau
 
 Bắt đầu trong một project: `/hitl:setup` (tạo `.hitl/`, dò lệnh test/lint/typecheck, index lần đầu).
 
+### Nâng cấp từ 0.28.x
+
+0.29.0: **task chỉ có dữ liệu (hằng số, enum, dataclass, interface) đi được hết skeleton → tests → done mà không cần
+hàm giả.** Trước đây `/hitl:approve <T> skeleton` từ chối với `no indexed symbols tagged @task <T>` khi symbol duy nhất
+của task là một class (vd. enum Python), vì chỉ function/method được tính và adapter Python không index hằng số.
+- **Symbol dữ liệu** (data symbol): hằng số module (kind `const`), hoặc class/type **không có method riêng**: enum,
+  dataclass / TypedDict chỉ có field, TS `interface` / `enum` / `type`, struct / record / enum của adapter generic và
+  ctags. Nó được tính là code của task như một function (luật "task có ít nhất một symbol", trạng thái, bản ghi done).
+  Class **có** method giữ luật cũ: chỉ tính qua các method của nó (tag `@task <T>` lên method task viết).
+- **Khoá thân lúc duyệt skeleton**: thân của symbol dữ liệu (giá trị, member, field) là contract, viết xong trong
+  skeleton, không có sentinel hay bước `TODO(impl)`. `/hitl:approve <T> skeleton` ghi hash thân vào
+  `lock.tasks[T].skeletonBodyHashes` (trường mới, không bắt buộc); duyệt done ghi nó vào `doneBodyHashes` như function.
+  Sửa thân sau khi duyệt là drift **`DATA_CHANGED`** (warn; duyệt lại bằng `/hitl:approve <T> skeleton <tên>` hoặc
+  khôi phục); sau done là `BODY_CHANGED` / `ARCHIVED_BODY_CHANGED` như function. Hook chặn implementer sửa thân dữ liệu
+  đã khoá của một task chưa done. Ngoại lệ: symbol dữ liệu còn dòng `TODO(impl)` trong thân (vd.
+  `# TODO(impl): define reason/audit fields` của template skeleton) là việc của implementer: duyệt skeleton ghi `null`
+  (đã duyệt, thân không khoá) kèm cảnh báo, trạng thái `skeleton` tới khi dòng đó được làm xong, rồi theo test như dưới;
+  bản ghi done khoá nó.
+- **Trạng thái**: `skeleton` tới khi duyệt skeleton và khoá test (task đi `approved` → `/hitl:test`), rồi `red` khi test
+  `@covers` chính nó fail, `wip` khi test của nó chưa chạy lại, `green`, `verified` khi review của task PASS (không có
+  mutation testing), `done`. Không bao giờ là việc của `/hitl:implement`: work order, mutation (`mutate`, cổng L0) và
+  `SYMBOL_NO_TEST` (hằng số) bỏ qua nó; `status --json` liệt kê nó riêng (`tasks[T].data`). Task chỉ có dữ liệu đang
+  `red`/`wip` có next là `/hitl:test <T> run`.
+- **Khoá test**: test của task chỉ có dữ liệu, hoặc test chỉ `@covers` symbol dữ liệu, được phép **pass** ngay lần khoá
+  đầu (dòng RED `passes (data)`), vì dữ liệu đã có giá trị cuối trong skeleton. Test plan `none` cho mọi AC vẫn hợp lệ.
+- **Context pack** (`hitl-index context <T> --contract`) in đầy đủ thân symbol dữ liệu (member enum, field), để
+  test-author thấy giá trị.
+- **Hằng số Python** (adapter `py-ast@3`): câu lệnh cấp module `NAME = …` hoặc `NAME: T = …` với `NAME` viết HOA
+  (cho phép `_` đầu và chữ số: `_MAX_RETRIES`, `HTTP2_PORT`), hoặc tên bất kỳ có annotation `Final` / `Final[...]` /
+  `typing.Final`. Biến module chữ thường (`logger = …`, `app = FastAPI()`) không được index; tên bị gán hai lần ở cấp
+  module (hay cũng là def/class/import) cũng không. Tag và intent đọc từ **chuỗi docstring ngay sau phép gán** (attribute
+  docstring), nếu không có thì từ **khối comment `#` liền ngay trên** (không dòng trống ở giữa; `#:` cũng được).
+  Signature = `NAME` hoặc `NAME: T`; thân = biểu thức giá trị, nên đổi giá trị chỉ đổi `bodyHash`. Hằng số không phải
+  đích của lời gọi (call graph giữ nguyên), và một ref chỉ trỏ tới hằng số khi không symbol nào khác khớp tên đó.
+  TS: `ts-lite` / `ts-compiler` vẫn không index `const` không phải hàm (`const f = () => …` là kind `function` như cũ).
+- **Báo sớm `TASK_NO_SYMBOL`**: thông báo mới nêu symbol nào được tag, vì sao không tính (vd. `class OrderBook … is
+  tagged, but it has methods (OrderBook.total) …`) và cách sửa; dòng `### Symbols` chữ thường trong file `.py` không tìm
+  thấy kèm gợi ý luật hằng số. Báo ở ba chỗ: `approve` skeleton/done (lý do, `code: TASK_NO_SYMBOL`); `hitl-index drift`
+  (warn, cấp task) khi task chưa duyệt skeleton đã có symbol tag `@task <T>` nhưng không symbol nào được tính, tức
+  bước kiểm tra `drift --task <T>` của `/hitl:skeleton` và hook post-edit thấy nó trước khi bạn review; và
+  `hitl-index tasks --check` (`warnings`) khi mọi dòng `### Symbols` đã có trong index mà không dòng nào được tính.
+  Dòng `new` chưa có trong index thì chưa biết kind, nên chưa báo ở bước tasks.
+- **Tương thích**: lock 0.28.x đọc như cũ, không cần chuẩn hoá. Skeleton duyệt trước 0.29 (không có
+  `skeletonBodyHashes`) giữ luật cũ cho symbol dữ liệu của nó: có trạng thái để hiển thị nhưng không quyết định trạng
+  thái task và không chặn done, và không có `DATA_CHANGED`. Task done trước 0.29 vẫn done. Hằng số không tag không có
+  `ORPHAN`, trạng thái hay lint; `tasks --check` và drift chỉ thêm `TASK_NO_SYMBOL` cho task mà duyệt skeleton vốn sẽ bị
+  từ chối. Đổi id adapter (`py-ast@2` → `py-ast@3`) làm lần index kế tiếp index lại toàn bộ file Python.
+- **Thay đổi nhỏ khác**: `strip` bỏ qua symbol dữ liệu không có trong `### Symbols` (như function: bỏ `@task` sẽ làm
+  nó rời task) và hiểu tiền tố `#:`; CODEBASE-MAP liệt kê thêm hằng số Python.
+
+**Có cần migrate không:** không. Muốn khoá thân enum/dataclass của một task đang làm dở theo luật mới: chạy lại
+`/hitl:approve <T> skeleton` (duyệt lại đầy đủ ghi `skeletonBodyHashes`).
+
 ### Nâng cấp từ 0.28.0
 
 0.28.1: **escape Markdown của prettier không còn tính là sửa**. Khi lưu, prettier thêm dấu `\` trước ký tự có thể bị
@@ -1056,7 +1109,8 @@ Hook không bao giờ sửa source. `@status` trong source chỉ được viết
 Pre-commit gọi `node "${HITL_HOME:-$HOME/.config/nvim/claude/hitl}/scripts/hitl-index.mjs" precommit` (bản source trong repo nvim, không phải bản cache của plugin).
 
 Mã drift chính: `SIG_CHANGED`, `INTENT_CHANGED` (warn, kèm callers bị ảnh hưởng), `DELETED_REFERENCED` (block), `ORPHAN`,
-`TEST_CHANGED/DELETED/SKIPPED`, `STATUS_FORGED`, `PARSE_ERROR`.
+`TEST_CHANGED/DELETED/SKIPPED`, `STATUS_FORGED`, `PARSE_ERROR`, `DATA_CHANGED` (0.29: thân symbol dữ liệu đổi sau
+khi duyệt skeleton), `TASK_NO_SYMBOL` (0.29: skeleton đang viết không có symbol nào được tính là code của task).
 
 Vệ sinh intent (một contract hiện hành cho mỗi symbol; chỉ symbol không phải test có `@task` hoặc đã khoá; không bao giờ block):
 - `INTENT_TASK_REF`: prose intent, `TODO(impl)` và step `n.` nhắc id (`<KEY>-T<n>`, `<KEY>-T<n>.AC<k>`, `<KEY>-D<n>`, spec id như `KEY-R3.S1`,
@@ -1404,7 +1458,7 @@ là tag → một lần `INTENT_CHANGED` trên symbol đã khoá (hiếm).
 |---|---|---|
 | `ts-compiler@<ver>` | TS/JS (khi project có `typescript`) | chính xác (AST) |
 | `ts-lite@1` | TS/JS (fallback, không cần dependency) | gần đúng |
-| `py-ast@2` | Python (`python3 -I`, stdlib `ast`) | chính xác |
+| `py-ast@3` | Python (`python3 -I`, stdlib `ast`; 0.29: + hằng số module, kind `const`) | chính xác |
 | `ctags@1+<ver>` | mọi ngôn ngữ Universal Ctags hỗ trợ (cần bản build có `+json`) | tìm symbol bằng ctags; body/hash/call dùng logic generic |
 | `generic@1` | Java, Kotlin, Scala, Groovy, Go, Rust, C, C++, C#, Swift, PHP, Ruby, Dart, Lua, Shell, SQL, Elixir, Nim (+ Python khi thiếu `python3`) | gần đúng, không cần dependency |
 

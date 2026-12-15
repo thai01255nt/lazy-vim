@@ -62,6 +62,9 @@ export function toIndexSymbols(res, lang) {
       sigHash: h(norm(s.sigText)), bodyHash: h(body),
       intentHash: h(normalize(prose) + "\n" + canonicalIntentTags(tags)), todoHash: h(todos.join("\n")),
       test: s.test ? { titlePath: s.test.titlePath, mode: s.test.mode, coversResolved: [] } : null,
+      // 0.29: a class/type/constant whose body still has a `TODO(impl)` line (e.g. `# TODO(impl): define audit
+      // fields`) is unfinished data: implement work, not locked by the skeleton approval. Not hashed.
+      ...(!fnLike && s.kind !== "suite" && (s.todoOpen || /TODO\(impl[\s):]/.test(s.bodyText || "")) ? { dataTodo: true } : {}),
     });
   }
   return { symbols, warnings };

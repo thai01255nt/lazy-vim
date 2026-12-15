@@ -252,7 +252,7 @@ export function buildTrace(inputs, scope = { kind: "all" }) {
         symbols: symIds.map((id) => ({ id, name: S[id]?.name || id.split("#").pop(), status: (statuses.tasks?.[t.id]?.symbolStatus?.[id] || statuses.symbols?.[id])?.status ?? null })) });
     }
     for (const id of syms) {
-      if (S[id]?.kind === "class") continue;
+      if (S[id]?.kind === "class" || S[id]?.kind === "const") continue; // 0.29: data (a constant) needs no test of its own
       if (isTestSupport(S[id], lock.symbols?.[id])) continue; // 0.25: test support is test code, not code under test
       // 0.16: a plan whose every AC is none / manual / covered expects no test of the task's own: info only
       const planNoTest = (t.testPlan || []).some((r) => !r.legacy) && t.acs.length > 0 && t.acs.every((a) => ["none", "manual", "covered"].includes(acPlan(t, a.id).test));

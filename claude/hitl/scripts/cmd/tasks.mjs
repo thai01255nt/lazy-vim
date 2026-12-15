@@ -31,6 +31,19 @@ export async function run(argv, ctx) {
   if (a.check) {
     const index = await readIndex(ctx.root);
     errors.push(...await checkTasks(ctx.root, tasks, index));
+    // 0.29 TASK_NO_SYMBOL: every row of a task names an indexed symbol, but none counts as code (e.g. only a class
+    // with methods): the skeleton approval would refuse it. New rows not in the index yet cannot be judged: silent.
+    if (index) {
+      const { noSymbolReason, resolveRefLocal, methodHosts } = await import("../lib/lock.mjs");
+      const hosts = methodHosts(index);
+      for (const t of tasks) {
+        if (t.status === DROPPED || t.archived) continue;
+        const rows = (t.symbols || []).filter((x) => x.change !== "remove");
+        if (!rows.length || rows.length < (t.symbols || []).length || !rows.every((x) => resolveRefLocal(index, x.ref, x.file)?.id)) continue;
+        const why = noSymbolReason(index, t.id, t, undefined, hosts);
+        if (why) warnings.push({ task: t.id, file: t.file ?? null, code: "TASK_NO_SYMBOL", message: why });
+      }
+    }
     // 0.17: AMEND_ORDER and AMEND_UNCOVERED of the amend task sets of active changes
     const { amendTaskErrors } = await import("../lib/amend.mjs");
     errors.push(...await amendTaskErrors(ctx.root, ctx.config, tasks).catch((e) => [{ task: null, file: null, message: `amend checks failed: ${e.message}` }]));

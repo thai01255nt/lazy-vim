@@ -53,7 +53,8 @@ export async function run(argv, ctx) {
     by, force: !!v.force, index: g.index, lock: g.lock, state: g.state, config: ctx.config, task, tasks: g.tasks, statuses: g.statuses, api: g.api, notes, ack, tasksHold });
   const counts = (l) => ({ symbols: Object.values(l.symbols).filter((s) => lockedTasks(s).includes(T)).length, tests: Object.values(l.tests).filter((t) => t.task === T).length,
     testsLocked: Object.values(l.tests).filter((t) => t.task === T && t.stage === "locked").length });
-  const nextCmd = plan.stage === "skeleton" ? `/hitl:test ${T}` : plan.stage === "tests" ? `/hitl:implement ${T}` : null;
+  // 0.29: a data-only task (constants, enums, dataclasses) has nothing to implement: after the tests, next from statuses
+  const nextCmd = plan.stage === "skeleton" ? `/hitl:test ${T}` : plan.stage === "tests" && !plan.dataOnly ? `/hitl:implement ${T}` : null;
   const out = { ok: plan.ok, task: T, stage: plan.stage, by, ...(by === "human-override" ? { override: true } : {}), dryRun: !!v["dry-run"], reasons: plan.reasons,
     warnings: plan.warnings || [], ...(plan.code ? { code: plan.code } : {}), ...(plan.blockedBy?.length ? { blockedBy: plan.blockedBy } : {}), ...(plan.noteAcks?.length ? { acked: plan.noteAcks } : {}), changes: plan.changes,
     ...(plan.red ? { red: plan.red } : {}), ...(plan.budget ? { budget: plan.budget } : {}), ...(plan.manual?.length ? { manual: plan.manual } : {}),

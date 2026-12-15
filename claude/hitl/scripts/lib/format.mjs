@@ -172,7 +172,7 @@ export function lockedHashes(lock, state, id) {
   const put = (v) => { if (typeof v === "string" && v) out.add(v); };
   const s = lock?.symbols?.[id];
   if (s) { for (const k of HASH_KEYS) put(s[k]); put(s.acceptedBodyHash); put(s.support?.bodyHash); }
-  for (const t of Object.values(lock?.tasks || {})) put(t?.doneBodyHashes?.[id]);
+  for (const t of Object.values(lock?.tasks || {})) { put(t?.doneBodyHashes?.[id]); put(t?.skeletonBodyHashes?.[id]); } // 0.29: data bodies
   const t = lock?.tests?.[id];
   if (t) { put(t.bodyHash); put(t.intentHash); put(t.lockedBodyHash); }
   for (const r of Object.values(state?.reviews || {})) put(r?.bodyHashes?.[id]);

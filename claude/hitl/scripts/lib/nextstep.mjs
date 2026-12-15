@@ -19,11 +19,11 @@ export function nextForTask(T, status, { risk = "high", testsLocked = false, reo
   }
 }
 
-const LOCK_DRIFT = new Set(["SIG_CHANGED", "INTENT_CHANGED", "ARCHIVED_BODY_CHANGED", "TODO_FLOW_CHANGED", "DELETED_LOCKED", "RENAMED", "DELETED_REFERENCED", "TEST_CHANGED", "TEST_DELETED", "TEST_SKIPPED", "SUPPORT_CHANGED", "STATUS_FORGED"]);
+const LOCK_DRIFT = new Set(["SIG_CHANGED", "INTENT_CHANGED", "ARCHIVED_BODY_CHANGED", "TODO_FLOW_CHANGED", "DELETED_LOCKED", "RENAMED", "DELETED_REFERENCED", "TEST_CHANGED", "TEST_DELETED", "TEST_SKIPPED", "SUPPORT_CHANGED", "DATA_CHANGED", "STATUS_FORGED"]);
 
 /** Drift items (warn/block) touching locked symbols/tests. */
 export function lockedDrift(drift, lock) {
-  return (drift?.items || []).filter((i) => (i.level === "warn" || i.level === "block") &&
+  return (drift?.items || []).filter((i) => (i.level === "warn" || i.level === "block") && i.code !== "TASK_NO_SYMBOL" && // 0.29: a draft skeleton's problem
     (LOCK_DRIFT.has(i.code) || lock?.symbols?.[i.symbol] || lock?.tests?.[i.symbol]));
 }
 

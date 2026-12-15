@@ -1,5 +1,5 @@
 // P2 — status machine (§E.6). Pure: computeStatuses(index, lock, state, config, tasks).
-import { CODE_KINDS, isTest, coversOf, taskSymbolIds, taskRisk, isOverride, lockedTasks, openReopen, isTestSupport } from "./lock.mjs";
+import { CODE_KINDS, isTest, coversOf, taskSymbolIds, taskRisk, isOverride, lockedTasks, openReopen, isTestSupport, methodHosts, isDataSymbol, countsAsCode } from "./lock.mjs";
 import { nextForTask } from "./nextstep.mjs";
 import { mutationRequiredFor, isTestFile, DEFAULTS } from "./config.mjs";
 import { acPlan, testOverrides } from "./testplan.mjs";
@@ -12,6 +12,7 @@ const minStatus = (arr) => arr.reduce((a, b) => (rank(b) < rank(a) ? b : a));
 
 const MAX_DEPTH = 3;
 const REV = new WeakMap();
+const HOSTS = new WeakMap(); // index -> methodHosts(index), set per computeStatuses call
 
 /** Map symbolId -> test ids covering it directly. */
 export function directCoverage(index) {
@@ -73,10 +74,10 @@ export function isFresh(index, state, testId, symId) {
   return !!(r && t && s && r.testBodyHash === t.bodyHash && r.coveredBodyHashes?.[symId] === s.bodyHash);
 }
 
-function tracked(index, lock, extra) {
+function tracked(index, lock, extra, hosts) {
   const out = new Set(extra);
   for (const [id, s] of Object.entries(index.symbols || {})) {
-    if (isTest(s) || s.kind === "suite" || s.kind === "type") continue;
+    if (isTest(s) || s.kind === "suite" || (s.kind === "type" && !isDataSymbol(index, id, hosts))) continue;
     if ((s.tags?.task || []).length || lock.symbols?.[id]) out.add(id);
   }
   return out;
@@ -126,7 +127,7 @@ function testFacts(index, state, id, cov) {
   if (stale) reasons.push("stale test runs (code or test changed since last run)");
   const failing = A.filter((t) => fresh(t) && ["fail", "error"].includes(state.runs?.[t]?.outcome));
   const allPass = A.length > 0 && A.every((t) => fresh(t) && state.runs[t].outcome === "pass");
-  return { A, stale, failing, allPass, reasons };
+  return { A, stale, failing, allPass, reasons, indirect };
 }
 
 /**
@@ -179,6 +180,8 @@ function statusFor(index, lock, state, config, id, T, facts, owners, archivedOf 
   // 0.25: test support (@impl test-author) is test code: the test-author writes it in /hitl:test and the tests lock
   // locks it; its status never depends on test runs and it is never implement work
   if (isTestSupport(S, lock.symbols?.[id])) return supportStatus(index, lock, id, T, S, config);
+  // 0.29: a data symbol (module constant, class/type without methods) is written in the skeleton, never implemented
+  if (T && isDataSymbol(index, id, HOSTS.get(index))) return dataStatus(lock, state, id, T, S, facts);
   if (facts.failing.length) { reasons.push(`${facts.failing.length} failing test(s)`); return { status: "red", stale, reasons }; }
   if (S.stub) { reasons.push("stub (TODO(impl) sentinel present)"); return { status: "skeleton", stale, reasons }; }
   const steps = openStepsFor(index, lock, id, T);
@@ -227,6 +230,42 @@ function supportStatus(index, lock, id, T, S, config) {
   return out("wip", l ? `test support changed since the tests lock of ${l.task}: re-lock it with ${relock}` : `test support written; it is locked with the tests (${relock})`);
 }
 
+/**
+ * 0.29: status of a data symbol (module constant, class/type without methods) for task T. Its body is the contract the
+ * skeleton writes, so it is never implement work: skeleton until T's skeleton is approved, and until T's tests lock
+ * (the task goes approved → /hitl:test); then red on a fresh failing test of its own (direct @covers only: a caller's
+ * tests judge the caller), wip while its own tests are not fresh, else green → verified (T's review PASS; no mutation
+ * testing) → done (T's done record matches the body). A task done before 0.29 recorded no data body: done.
+ * Legacy: a skeleton approved before 0.29 recorded no data body (no `skeletonBodyHashes`); its data symbols get a
+ * status for display (`legacyData`) but do not drive the task status or the done gate, as before 0.29.
+ */
+function dataStatus(lock, state, id, T, S, facts) {
+  const lt = lock.tasks?.[T];
+  const legacy = !!lt?.skeletonAt && !lt.skeletonBodyHashes;
+  const out = (status, why, stale = false) => ({ status, stale, data: true, ...(legacy ? { legacyData: true } : {}), reasons: [why] });
+  if (!lt?.skeletonAt) return out("skeleton", `data symbol: its body is written in the skeleton; /hitl:approve ${T} skeleton locks it`);
+  if (!legacy && !lt.doneAt && !(id in lt.skeletonBodyHashes))
+    return out("skeleton", `data symbol not locked by the skeleton approval of ${T} yet: /hitl:approve ${T} skeleton`);
+  // unfinished data (an open TODO(impl) line, e.g. fields to define): implement work, like a function's open steps
+  if (S.dataTodo && !(lt.doneAt && lt.doneBodyHashes?.[id] === S.bodyHash)) {
+    const testsLocked0 = !!lt.testsAt || Object.values(lock.tests || {}).some((t) => t.task === T && t.stage === "locked");
+    return { ...out("skeleton", testsLocked0 ? "data with an open TODO(impl) line: the implementer completes it" : `data with an open TODO(impl) line; next: the tests stage (/hitl:test ${T})`), todo: true };
+  }
+  if (lt.doneAt) {
+    const d = lt.doneBodyHashes?.[id];
+    if (!d) return out("done", `done in ${T} (its done record predates data symbols)`);
+    if (d === S.bodyHash) return out("done", `done record of ${T} matches the body`);
+  }
+  const testsLocked = !!lt.testsAt || Object.values(lock.tests || {}).some((t) => t.task === T && t.stage === "locked");
+  if (!testsLocked && !lt.doneAt) return out("skeleton", `data symbol locked with the skeleton; next: the tests stage (/hitl:test ${T})`);
+  const f = facts.indirect ? { A: [], failing: [], allPass: false, stale: false } : facts;
+  if (f.failing.length) return out("red", `${f.failing.length} failing test(s) of the data`);
+  if (f.A.length && !f.allPass) return out("wip", "tests of the data not run fresh or not all passing", f.stale);
+  const rv = state.reviews?.[T];
+  if (rv?.verdict === "PASS" && (rv.bodyHashes?.[id] == null || rv.bodyHashes[id] === S.bodyHash)) return out("verified", `data symbol: review of ${T} PASS`);
+  return out("green", f.A.length ? `${f.A.length} test(s) pass` : "data symbol: no test of its own; checked at review");
+}
+
 /** Per-task statuses of one symbol + their minimum (the symbol's overall status, e.g. for its source @status tag). */
 function symbolStatuses(index, lock, state, config, id, cov, archivedOf, noTest) {
   const facts = testFacts(index, state, id, cov);
@@ -244,6 +283,8 @@ function symbolStatuses(index, lock, state, config, id, cov, archivedOf, noTest)
  * A symbol several tasks work on has one status per task (`tasks[T].symbolStatus`); `symbols[id]` is the lowest of them
  * (plus `byTask` when there are several). Task status, work lists and approvals use the per-task one.
  * `testSupport` lists the task's `@impl test-author` symbols (test code the test-author writes; never implement work),
+ * `data` (0.29) its data symbols (module constants, classes/types without methods: written in the skeleton, never
+ * implement work),
  * `supportChanged` those changed since the tests lock (next: re-lock with /hitl:approve <T> tests).
  * @returns {{symbols:{[id]:{status,stale,reasons,byTask?,support?}}, tasks:{[T]:{status,next,symbols:[ids],targets:[ids],symbolStatus:{[id]:{status,stale,reasons,untouched?,support?}},testsLocked:boolean,risk,override:boolean,testOverride?:[AC ids],testSupport?:[ids],supportChanged?:[ids]}}}}
  */
@@ -257,6 +298,8 @@ export function computeStatuses(index, lock, state, config, tasks) {
   config = config || {};
   tasks = tasks || [];
   const cov = directCoverage(index);
+  const hosts = methodHosts(index);
+  HOSTS.set(index, hosts);
   const archMemo = new Map();
   const archivedOf = (T) => { if (!archMemo.has(T)) archMemo.set(T, archivedChangeOf(lock, tasks, T)); return archMemo.get(T); };
   const noTestSet = new Set(tasks.filter((t) => (t.testPlan || []).some((r) => !r.legacy) && t.acs.length
@@ -269,23 +312,23 @@ export function computeStatuses(index, lock, state, config, tasks) {
   const extra = [];
   for (const T of taskIds) {
     const task = tasks.find((t) => t.id === T);
-    perTaskSyms[T] = taskSymbolIds(index, T, task);
+    perTaskSyms[T] = taskSymbolIds(index, T, task, undefined, hosts);
     extra.push(...perTaskSyms[T]);
   }
   const symbols = {}, perTask = {};
-  const tr = tracked(index, lock, extra);
+  const tr = tracked(index, lock, extra, hosts);
   for (const id of [...tr]) { const p = index.symbols[id]?.parent; if (p && index.symbols[p]?.kind === "class") tr.add(p); }
   const ids = [...tr].filter((id) => index.symbols[id]);
   const facts = (id) => testFacts(index, state, id, cov);
   for (const id of ids) {
     const S = index.symbols[id];
-    if (!CODE_KINDS.has(S.kind)) continue;
+    if (!countsAsCode(index, id, hosts)) continue;
     const r = symbolStatuses(index, lock, state, config, id, cov, archivedOf, noTest);
     symbols[id] = r.overall; perTask[id] = r.byTask;
   }
   // status of id for task T: computed per task (owners), or for a ### Symbols row T has not started on
   const forTask = (id, T) => perTask[id]?.[T]
-    || (CODE_KINDS.has(index.symbols[id]?.kind) ? statusFor(index, lock, state, config, id, T, facts(id), tasksOfSymbol(index, lock, id), archivedOf, noTest) : symbols[id]);
+    || (countsAsCode(index, id, hosts) ? statusFor(index, lock, state, config, id, T, facts(id), tasksOfSymbol(index, lock, id), archivedOf, noTest) : symbols[id]);
   for (const id of ids) { // classes: min of their members
     const S = index.symbols[id];
     if (S.kind !== "class") continue;
@@ -301,11 +344,12 @@ export function computeStatuses(index, lock, state, config, tasks) {
   const out = {};
   for (const T of [...taskIds].sort()) {
     const task = tasks.find((t) => t.id === T);
-    const syms = perTaskSyms[T].filter((id) => symbols[id] && CODE_KINDS.has(index.symbols[id].kind));
     const lt = lock.tasks?.[T];
     const testsLocked = !!lt?.testsAt || Object.values(lock.tests || {}).some((t) => t.task === T && t.stage === "locked");
     const symbolStatus = {};
     for (const id of perTaskSyms[T]) if (symbols[id]) symbolStatus[id] = forTask(id, T);
+    // a data symbol of a skeleton approved before 0.29 does not drive the task (dataStatus: legacyData)
+    const syms = perTaskSyms[T].filter((id) => symbols[id] && countsAsCode(index, id, hosts) && !symbolStatus[id]?.legacyData);
     // 0.25: test support (@impl test-author) drives the task status until the tests lock (it must be written first);
     // after the lock it is test code, never implement work: a support symbol changed since the lock asks for a re-lock
     const support = perTaskSyms[T].filter((id) => symbols[id] && isTestSupport(index.symbols[id], lock.symbols?.[id]));
@@ -347,12 +391,18 @@ export function computeStatuses(index, lock, state, config, tasks) {
     // 0.17: a dropped task (`hitl-index tasks drop`, todo tasks only) is history: no next step, never in the frontier
     if (task?.status === "dropped" && !lt?.doneAt) status = "dropped";
     const risk = taskRisk(task, lock, T);
-    // targets: every task symbol with a status, classes included (display); `symbols` (code kinds) drives the task status
+    // targets: every task symbol with a status, classes included (display); `symbols` (code kinds and 0.29 data
+    // symbols) drives the task status
     const targets = perTaskSyms[T].filter((id) => symbols[id]);
+    // 0.29: data symbols (constants, classes/types without methods) are written in the skeleton: never implement work
+    const data = targets.filter((id) => symbolStatus[id]?.data && !symbolStatus[id]?.todo);
     const tov = task ? testOverrides(task).map((x) => x.ac) : [];
-    const next = supportChanged.length && !["done", "dropped", "reopened"].includes(status) ? `/hitl:approve ${T} tests` : nextForTask(T, status, { risk, testsLocked, reopenStage: pendingStage });
+    let next = supportChanged.length && !["done", "dropped", "reopened"].includes(status) ? `/hitl:approve ${T} tests` : nextForTask(T, status, { risk, testsLocked, reopenStage: pendingStage });
+    // 0.29: a data-only task has nothing to implement: a red or not-fresh test of its data is run and judged instead
+    if (testsLocked && ["red", "wip"].includes(status) && syms.length && syms.every((id) => symbolStatus[id]?.data && !symbolStatus[id]?.todo)) next = `/hitl:test ${T} run`;
     out[T] = { status, next, symbols: syms, targets, symbolStatus, testsLocked, risk, override: isOverride(lock, T),
       ...(support.length ? { testSupport: support } : {}), ...(supportChanged.length ? { supportChanged } : {}),
+      ...(data.length ? { data } : {}),
       ...(tov.length ? { testOverride: [...new Set(tov)] } : {}),
       ...(present.length ? { removePending: present } : {}),
       ...(reo ? { reopen: { note: reo.note, at: reo.at, stage: pendingStage, pending: reo.pending || [], acs: reo.acs || [], symbols: reo.symbols || [], tests: reo.tests || [] } } : {}) };

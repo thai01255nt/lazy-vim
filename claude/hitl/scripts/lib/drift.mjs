@@ -5,7 +5,7 @@ import { loadConfig, isTestFile } from "./config.mjs";
 import { paths } from "./project.mjs";
 import { readJson } from "./fsutil.mjs";
 import { resolveRef, fileOfId, nameOfId } from "./graph.mjs";
-import { referencesTo, renamePairs, currentTask, lockedTasks, bodyBaseline, testOwner, isTestSupport, TEST_SUPPORT, supportOutsideTests } from "./lock.mjs";
+import { referencesTo, renamePairs, currentTask, lockedTasks, bodyBaseline, baselineWords, testOwner, isTestSupport, TEST_SUPPORT, supportOutsideTests, taskSymbolIds, noSymbolReason, methodHosts, TASK_NO_SYMBOL } from "./lock.mjs";
 import { SPECREF_G } from "./specids.mjs";
 import { changeOfFile, archivedChangeOf, readTasks } from "./tasksmd.mjs";
 
@@ -13,7 +13,7 @@ export const SCHEMA = "hitl.drift/1";
 const LEVEL = { block: 0, warn: 1, info: 2 };
 const ORDER = ["skeleton", "red", "wip", "green", "verified", "done"];
 const FN = new Set(["function", "method", "class"]);
-const SPEC_CODES = new Set(["SIG_CHANGED", "INTENT_CHANGED", "DELETED_LOCKED", "RENAMED", "TODO_FLOW_CHANGED", "ARCHIVED_BODY_CHANGED", "TEST_CHANGED", "TEST_DELETED", "TEST_SKIPPED", "SUPPORT_CHANGED"]);
+const SPEC_CODES = new Set(["SIG_CHANGED", "INTENT_CHANGED", "DELETED_LOCKED", "RENAMED", "TODO_FLOW_CHANGED", "ARCHIVED_BODY_CHANGED", "TEST_CHANGED", "TEST_DELETED", "TEST_SKIPPED", "SUPPORT_CHANGED", "DATA_CHANGED"]);
 
 /** The `fix` of a drift item on an archived change's symbol or test: claim it into an open task, or accept it (not for a signature). */
 export function archivedFix(change, ref, { accept = true, test = false } = {}) {
@@ -59,6 +59,13 @@ export async function computeDriftFrom(root, index, opts = {}) {
   const bySigIntent = new Map();
   for (const [id, s] of Object.entries(S)) bySigIntent.set(`${s.sigHash}:${s.intentHash}`, id);
   const renamed = new Map(renamePairs(index, L).map((p) => [p.from, p.to]));
+  // 0.29: data bodies (constants, enums, classes/types without methods) locked by the skeleton approval of a task not
+  // yet done: id -> [task]
+  const dataLocks = new Map();
+  for (const [T, lt] of Object.entries(L.tasks)) {
+    if (lt?.doneAt) continue;
+    for (const [id, h] of Object.entries(lt?.skeletonBodyHashes || {})) { if (!h) continue; if (!dataLocks.has(id)) dataLocks.set(id, []); dataLocks.get(id).push(T); } // null: unfinished data, not locked
+  }
   // archived change of a done task (frozen history), memoized
   const archMemo = new Map();
   const archivedOf = (T) => { if (!archMemo.has(T)) archMemo.set(T, L.tasks[T]?.doneAt ? archivedChangeOf(L, tasks, T) : null); return archMemo.get(T); };
@@ -105,7 +112,7 @@ export async function computeDriftFrom(root, index, opts = {}) {
       if (l.impl && s.tags.impl && s.tags.impl !== l.impl) add("info", "IMPL_CHANGED", id, `${ref(id)} @impl ${l.impl} → ${s.tags.impl}`, { task: null, change: arch });
       const base = bodyBaseline(L, id, lockOwners);
       if (base && base.hash !== s.bodyHash)
-        add("warn", "ARCHIVED_BODY_CHANGED", id, `${ref(id)} ${at} body changed since ${base.accepted ? "it was accepted" : "the done record"}; ${testWord(id)}. Claim it into an open task, or accept it (/hitl:approve ${arch} accept).`, x(true));
+        add("warn", "ARCHIVED_BODY_CHANGED", id, `${ref(id)} ${at} body changed since ${base.accepted ? "it was accepted" : base.skeleton ? "the skeleton approval" : "the done record"}; ${testWord(id)}. Claim it into an open task, or accept it (/hitl:approve ${arch} accept).`, x(true));
       continue;
     }
     // 0.9: a symbol reopened by the human (contract change) is expected to change: info until /hitl:approve <T> skeleton
@@ -127,10 +134,34 @@ export async function computeDriftFrom(root, index, opts = {}) {
       add(later.length ? "info" : "warn", "SUPPORT_CHANGED", id, `test support ${ref(id)} (locked with the tests of ${l.support.task}) changed since the tests lock. Re-lock it with /hitl:approve ${later[0] || l.support.task} tests, or restore it.`, { task: later[0] || l.support.task });
       continue;
     }
-    const done = bodyBaseline(L, id, [l.task])?.hash;
+    // 0.29: a data symbol's body (value, members, fields) is its contract, locked by the skeleton approval
+    const dataBy = (dataLocks.get(id) || []).filter((T) => L.tasks[T].skeletonBodyHashes[id] !== s.bodyHash);
+    if (dataBy.length) {
+      for (const T of dataBy)
+        add(lvl, "DATA_CHANGED", id, `${ref(id)} (data locked by the skeleton approval of ${T}) changed since that approval: its value, members or fields are the contract.${reo || ` Needs human re-approval (/hitl:approve ${T} skeleton ${ref(id)}), or restore it.`}`, { task: T });
+      continue;
+    }
+    const base = bodyBaseline(L, id, [l.task]);
+    const done = base?.hash;
     const rv = state.reviews?.[l.task]?.bodyHashes?.[id];
     if (open.some((t) => t !== l.task)) continue; // a later open task owns the body changes
-    if ((done && done !== s.bodyHash) || (!done && rv && rv !== s.bodyHash)) add("info", "BODY_CHANGED", id, `${ref(id)} body changed since the last ${done ? "done record" : "review"}`);
+    if ((done && done !== s.bodyHash) || (!done && rv && rv !== s.bodyHash)) add("info", "BODY_CHANGED", id, `${ref(id)} body changed since ${done ? baselineWords(base) : "the last review"}`);
+  }
+
+  // 0.29 TASK_NO_SYMBOL: a task whose skeleton is not approved yet has symbols tagged @task T (the skeleton has
+  // started), but none of its symbols counts as its code (e.g. only a class with methods is tagged): the skeleton
+  // approval would refuse it. Said here so the skeleton run (drift --task <T>) and the post-edit hook see it before the
+  // human review. Nothing tagged @task T yet (a todo task whose rows name existing classes): silent.
+  {
+    const hosts = methodHosts(index);
+    for (const t of tasks) {
+      if (t.archived || t.status === "dropped" || L.tasks[t.id]?.skeletonAt) continue;
+      if (!Object.values(S).some((s) => !s.test && s.kind !== "test" && s.kind !== "suite" && (s.tags?.task || []).includes(t.id))) continue;
+      const all = taskSymbolIds(index, t.id, t, undefined, hosts);
+      if (!all.length) continue;
+      const why = noSymbolReason(index, t.id, t, undefined, hosts);
+      if (why) add("warn", TASK_NO_SYMBOL, all[0], `${why.slice(TASK_NO_SYMBOL.length + 2)} Fix it before /hitl:approve ${t.id} skeleton.`, { task: t.id, affected: all.slice(1) });
+    }
   }
 
   // intent hygiene (one current contract per symbol): ids in prose; never blocks

@@ -122,6 +122,62 @@ export async function writeLock(root, lock) {
 export const CODE_KINDS = new Set(["function", "method", "const"]);
 export const isTest = (s) => s && s.kind === "test";
 
+// ---------------------------------------------------------------- 0.29 data symbols
+// A data symbol holds data, not behaviour: a module constant (kind `const`: Python UPPER_CASE / Final), or a class or
+// type with no method of its own (an enum, a dataclass or TypedDict with only fields, a TS interface / enum / type
+// alias, a Go/Rust struct without methods). It counts as a task's code like a function, its body (value, members,
+// fields) is written in the skeleton and locked by the skeleton approval (lock.tasks[T].skeletonBodyHashes) and by the
+// done record, and it is not implement work: no sentinel, no mutation testing. Exception: data whose body still has a
+// `TODO(impl)` line (index `dataTodo`, e.g. fields to define) is implement work until it is gone (recorded as null).
+// A class with methods keeps the pre-0.29 rule: it counts only through its methods.
+const METHOD_KINDS = new Set(["method", "function"]);
+/** Ids of the symbols that have a method (or nested function) of their own. Precompute once for loops over many ids. */
+export function methodHosts(index) {
+  const out = new Set();
+  for (const s of Object.values(index?.symbols || {})) if (s.parent && METHOD_KINDS.has(s.kind)) out.add(s.parent);
+  return out;
+}
+/** True for a data symbol (see above). `hosts` = methodHosts(index), optional. */
+export function isDataSymbol(index, id, hosts = null) {
+  const s = index?.symbols?.[id];
+  if (!s || s.test) return false;
+  if (s.kind === "const") return true;
+  if (s.kind !== "class" && s.kind !== "type") return false;
+  return !(hosts || methodHosts(index)).has(id);
+}
+/** True when the symbol counts as a task's code (the "at least one symbol" rule, statuses, done records). */
+export function countsAsCode(index, id, hosts = null) {
+  return CODE_KINDS.has(index?.symbols?.[id]?.kind) || isDataSymbol(index, id, hosts);
+}
+
+export const TASK_NO_SYMBOL = "TASK_NO_SYMBOL";
+const DATA_HINT = "a function, a method, a module constant (Python: UPPER_CASE or annotated Final) or a class/type without methods (an enum, a dataclass, a TS interface) counts; a data-only task needs no factory function";
+/**
+ * 0.29: why task T has no symbol that counts as its code, or null when it has one (or `remove` rows). Names what is
+ * tagged or listed and why it does not count, and what to do. Message starts with `TASK_NO_SYMBOL:`.
+ */
+export function noSymbolReason(index, taskId, task, api, hosts = methodHosts(index)) {
+  if ((task?.symbols || []).some((x) => x.change === "remove")) return null;
+  const all = taskSymbolIds(index, taskId, task, api, hosts);
+  if (all.some((id) => countsAsCode(index, id, hosts))) return null;
+  const S = index?.symbols || {};
+  const parts = [];
+  for (const id of all) {
+    const s = S[id];
+    const methods = Object.values(S).filter((m) => m.parent === id && METHOD_KINDS.has(m.kind)).map((m) => m.name);
+    if (methods.length) {
+      const shown = methods.slice(0, 3).join(", ") + (methods.length > 3 ? ` (+${methods.length - 3})` : "");
+      parts.push(`${s.kind} ${s.name} (${s.file}) is tagged, but it has methods (${shown}) and a class with methods counts only through its methods: tag each method this task writes @task ${taskId} (or list it in ### Symbols)`);
+    } else parts.push(`${s.kind} ${s.name} (${s.file}) does not count`);
+  }
+  if (!all.length) {
+    parts.push(`nothing in the index is tagged @task ${taskId} and no ### Symbols row resolves to an indexed symbol: write the skeleton first (/hitl:skeleton ${taskId}), then re-index`);
+    for (const r of (task?.symbols || []).filter((x) => x.change !== "remove" && /\.py$/.test(x.file || "") && /^_*[a-z]\w*$/.test(x.ref) && !resolveWith(api, index, x.ref, x.file)?.id))
+      parts.push(`${r.ref} (${r.file}) is a lower-case module variable: py-ast indexes a module variable only when its name is UPPER_CASE or it is annotated Final`);
+  }
+  return `${TASK_NO_SYMBOL}: ${taskId} has no symbol that counts as its code — ${parts.join("; ")}. (${DATA_HINT}.)`;
+}
+
 /** 0.25: the `@impl` owner of test support (fixtures, fakes, test data builders, helpers only tests use). */
 export const TEST_SUPPORT = "test-author";
 /**
@@ -135,7 +191,10 @@ export const isTestSupport = (sym, entry) => (sym?.tags?.impl || entry?.impl) ==
 export function resolveRefLocal(index, ref, fromFile) {
   if (!ref || !index?.symbols) return null;
   if (index.symbols[ref]) return { id: ref };
-  const ids = Object.keys(index.symbols).filter((id) => id.endsWith("#" + ref) || index.symbols[id].name === ref);
+  const all = Object.keys(index.symbols).filter((id) => id.endsWith("#" + ref) || index.symbols[id].name === ref);
+  // 0.29: a module constant answers a ref only when no other symbol does (as graph.resolveRef)
+  const other = all.filter((id) => index.symbols[id].kind !== "const");
+  const ids = other.length ? other : all;
   if (ids.length === 1) return { id: ids[0] };
   if (ids.length > 1) {
     if (fromFile) { const same = ids.filter((i) => index.symbols[i].file === fromFile); if (same.length === 1) return { id: same[0] }; }
@@ -157,11 +216,15 @@ export function coversOf(index, t) {
   return out;
 }
 
-/** Code symbols belonging to task T: tagged @task T, plus resolved `### Symbols` refs of the task. */
-export function taskSymbolIds(index, taskId, task, api) {
+/**
+ * Code symbols belonging to task T: tagged @task T (code kinds, classes, and 0.29 data types), plus resolved
+ * `### Symbols` refs of the task.
+ */
+export function taskSymbolIds(index, taskId, task, api, hosts = null) {
   const ids = new Set();
   for (const [id, s] of Object.entries(index?.symbols || {})) {
-    if (!isTest(s) && s.kind !== "suite" && (s.tags?.task || []).includes(taskId) && (CODE_KINDS.has(s.kind) || s.kind === "class")) ids.add(id);
+    if (isTest(s) || s.kind === "suite" || !(s.tags?.task || []).includes(taskId)) continue;
+    if (CODE_KINDS.has(s.kind) || s.kind === "class" || (s.kind === "type" && isDataSymbol(index, id, hosts ||= methodHosts(index)))) ids.add(id);
   }
   for (const sym of task?.symbols || []) {
     if (sym.change === "remove") continue; // 0.17: a remove row is work that deletes the symbol, not a symbol of the task
@@ -338,17 +401,35 @@ export function doneBodyHash(lock, id, taskIds) {
 }
 
 /**
- * Body hash a locked symbol is compared against: the newest of the owners' done records (doneBodyHash) and the body a
- * human accepted on an archived change (`acceptedBodyHash` at `acceptedAt`). Returns {hash, at, task|null, accepted?,
- * change?} or null when neither exists.
+ * 0.29: body hash of a data symbol recorded by the latest skeleton approval among `taskIds` that recorded it
+ * (`lock.tasks[T].skeletonBodyHashes`, at `skeletonAt`); null when none did. Functions never get one.
+ */
+export function skeletonBodyHash(lock, id, taskIds) {
+  let best = null;
+  for (const t of taskIds) {
+    const lt = lock.tasks?.[t];
+    const h = lt?.skeletonBodyHashes?.[id];
+    if (h && (!best || String(lt.skeletonAt || "") > String(best.at || ""))) best = { hash: h, at: lt.skeletonAt ?? null, task: t, skeleton: true };
+  }
+  return best;
+}
+
+/**
+ * Body hash a locked symbol is compared against: the newest of the owners' done records (doneBodyHash), the body a
+ * human accepted on an archived change (`acceptedBodyHash` at `acceptedAt`) and (0.29, data symbols) the body the
+ * owners' skeleton approvals locked (skeletonBodyHash). Returns {hash, at, task|null, accepted?, skeleton?, change?} or
+ * null when none exists.
  */
 export function bodyBaseline(lock, id, owners) {
-  const done = doneBodyHash(lock, id, owners);
   const l = lock.symbols?.[id];
   const acc = l?.acceptedBodyHash ? { hash: l.acceptedBodyHash, at: l.acceptedAt ?? null, task: null, accepted: true, change: l.acceptedChange ?? null } : null;
-  if (!acc || !done) return acc || done;
-  return String(acc.at || "") >= String(done.at || "") ? acc : done;
+  let best = null;
+  // ties: accepted, then done, then skeleton (as before 0.29: an accept at the same time as a done record wins)
+  for (const b of [acc, doneBodyHash(lock, id, owners), skeletonBodyHash(lock, id, owners)]) if (b && (!best || String(b.at || "") > String(best.at || ""))) best = b;
+  return best;
 }
+/** Words for a body baseline in messages: "the done record of T", "it was accepted (in C)", "the skeleton approval of T". */
+export const baselineWords = (b) => (b.accepted ? `it was accepted${b.change ? ` in ${b.change}` : ""}` : b.skeleton ? `the skeleton approval of ${b.task}` : `${b.task} was done`);
 
 /**
  * Intent re-approval after a change is done (e.g. /hitl:tidy rewrote docstrings). Pure; same result shape as planApproval.
@@ -402,9 +483,9 @@ function planIntentApproval(opts, lock) {
     // implemented TODO(impl) lines became `n.` comments (todos empty): only open TODO lines are compared, as in drift
     if ((s.stub || s.todos?.length) && l.todoHash && s.todoHash !== l.todoHash) reasons.push(`${nm}: TODO(impl) steps changed since approval`);
     const done = bodyBaseline(lock, id, owners);
-    if (done && done.hash !== s.bodyHash) reasons.push(`${nm}: body changed since ${done.accepted ? `it was accepted${done.change ? ` in ${done.change}` : ""}` : `${done.task} was done`}${changeOfLock(lock, tasks, owners) ? ` (archived change: /hitl:approve ${changeId} accept, or claim it into an open task)` : ""}`);
+    if (done && done.hash !== s.bodyHash) reasons.push(`${nm}: body changed since ${baselineWords(done)}${changeOfLock(lock, tasks, owners) ? ` (archived change: /hitl:approve ${changeId} accept, or claim it into an open task)` : ""}`);
     else if (!done && CODE_KINDS.has(s.kind)) reasons.push(`${nm}: no done body record in the lock (approve its task's done stage first)`);
-    else if (!done) warnings.push(`${nm}: ${s.kind} has no done body record (done approvals record functions only); its body was not compared`);
+    else if (!done) warnings.push(`${nm}: ${s.kind} has no done body record (done approvals before 0.29 recorded functions only); its body was not compared`);
   }
   if (reasons.length) return res(false);
   for (const id of pick) {
@@ -709,8 +790,11 @@ export function planApproval(opts) {
   if (by === "auto" && risk === "high") { reasons.push("auto approval only for low-risk tasks"); return res(false); }
   if (by === OVERRIDE && stage === "done") { reasons.push("human-override covers skeleton and tests only; done needs /hitl:approve " + taskId + " done after the review"); return res(false); }
 
-  const allIds = taskSymbolIds(index, taskId, task, api); // incl. tagged classes (locked for sig/intent drift)
-  const symIds = allIds.filter((id) => CODE_KINDS.has(index.symbols[id].kind));
+  const hosts = methodHosts(index);
+  const allIds = taskSymbolIds(index, taskId, task, api, hosts); // incl. tagged classes (locked for sig/intent drift)
+  // 0.29: code kinds plus data symbols (module constants, classes/types without methods)
+  const symIds = allIds.filter((id) => countsAsCode(index, id, hosts));
+  const isData = (id) => isDataSymbol(index, id, hosts);
   const testIds = taskTestIds(index, taskId, symIds);
   // tests owned by another task (its @ac / @task / lock) that cover T's symbols: regression checks T runs, never re-locks
   const ownTestIds = testIds.filter((id) => [null, taskId].includes(testOwner(index, lock, id)));
@@ -732,7 +816,7 @@ export function planApproval(opts) {
       const rn = !r && pairOf(sym.ref);
       if (listed && !listed.has(sym.ref) && !(r?.id && listed.has(r.id)) && !(rn && (listed.has(rn.to) || listed.has(rn.from)))) continue;
       if (rn) reasons.push(`symbol ${sym.ref} was renamed to ${nm(rn.to)}: update its ### Symbols row in ${task.file || "the tasks md"} (and any @covers/@calls naming it)`);
-      else if (!r) reasons.push(`symbol ${sym.ref} not found in index (expected in ${sym.file})`);
+      else if (!r) reasons.push(`symbol ${sym.ref} not found in index (expected in ${sym.file})${/\.py$/.test(sym.file || "") && /^_*[a-z]\w*$/.test(sym.ref) ? "; a Python module variable is indexed only when its name is UPPER_CASE or it is annotated Final" : ""}`);
       else if (r.ambiguous) reasons.push(`symbol ${sym.ref} is ambiguous: ${r.ambiguous.join(", ")}`);
       else if (!(index.symbols[r.id].tags?.task || []).includes(taskId)) reasons.push(`symbol ${sym.ref} has no @task ${taskId} tag`);
     }
@@ -757,7 +841,7 @@ export function planApproval(opts) {
     for (const x of rewriteTargets(index, lock, task)) if (!x.ids.length)
       reasons.push(`${x.ac} rewrite: ${x.ref} resolves to no indexed test (a test id file#title, a test title, or the old AC id)`);
     const removes = (task?.symbols || []).some((x) => x.change === "remove");
-    if (!symIds.length && !removes) reasons.push(`no indexed symbols tagged @task ${taskId}`);
+    if (!symIds.length && !removes) { reasons.push(noSymbolReason(index, taskId, task, api, hosts)); extra.code ??= TASK_NO_SYMBOL; }
     // 0.25: the tag decides the owner; the file only warns. Test support is expected in a test file (the test-author
     // reads and writes only test files); outside one the human confirms it by approving (e.g. a Rust #[cfg(test)] module)
     const globs = config?.testGlobs ? config : DEFAULTS;
@@ -809,12 +893,28 @@ export function planApproval(opts) {
       if (referenced.has(id)) continue;
       delete lock.symbols[id];
       if (lt.doneBodyHashes) delete lt.doneBodyHashes[id];
+      if (lt.skeletonBodyHashes) delete lt.skeletonBodyHashes[id];
       changes.symbols.removed.push(id);
     }
+    // 0.29: the skeleton approval locks the body of each data symbol (its value, members or fields) per task; a full
+    // approval rewrites the task's record, a --symbols approval updates only the picked ones. A data symbol with an
+    // open `TODO(impl)` line (fields to define) is implement work: recorded as null (approved, body not locked).
+    const prevData = { ...(lt.skeletonBodyHashes || {}) };
+    if (!opts.symbols?.length) delete lt.skeletonBodyHashes;
+    const lockData = (id, from) => {
+      if (!isData(id)) { if (lt.skeletonBodyHashes) delete lt.skeletonBodyHashes[id]; return false; }
+      const before = prevData[id] ?? (from ? prevData[from] : undefined);
+      if (from && lt.skeletonBodyHashes) delete lt.skeletonBodyHashes[from];
+      const s = index.symbols[id];
+      (lt.skeletonBodyHashes ||= {})[id] = s.dataTodo ? null : s.bodyHash;
+      if (s.dataTodo) warnings.push(`${s.name}: data with an open TODO(impl) line: its body is not locked by this approval; the implementer completes it and the done record locks it`);
+      return before != null && !s.dataTodo && before !== s.bodyHash;
+    };
     for (const id of pick) {
       const s = index.symbols[id];
       const from = renameTo.get(id);
       const prev = lock.symbols[id] || (from && lock.symbols[from]);
+      const dataChanged = lockData(id, from);
       let entry = { task: taskId, impl: s.tags?.impl || "agent", signature: s.signature, intent: s.intent, todos: s.todos || [],
         sigHash: s.sigHash, intentHash: s.intentHash, todoHash: s.todoHash, prio: s.tags?.prio ?? undefined, approvedAt: now, approvedBy: by };
       // approval history: a symbol modified by a later task keeps the earlier tasks (written only once there are two)
@@ -835,6 +935,7 @@ export function planApproval(opts) {
         if (prev.intentHash !== s.intentHash) what.push("intent");
         if (prev.todoHash !== s.todoHash) what.push("todo");
         if (prev.impl !== entry.impl) what.push("impl");
+        if (dataChanged) what.push("data");
         if (what.length) changes.symbols.changed.push({ id, what }); else changes.symbols.unchanged.push(id);
       }
       lock.symbols[id] = entry;
@@ -883,22 +984,29 @@ export function planApproval(opts) {
     // hit: the test reaches the code, its assertion is not yet shown to work) · passes (allowed only for @kind regression
     // at the first lock, or on a re-lock) · broken · skipped · no-run · stale
     const red = [];
+    // 0.29: data written in the skeleton (a constant, an enum, a dataclass) already holds its final value, so a test of
+    // a data-only task, or a test that covers only data symbols, may pass at the first lock
+    const code = symIds.filter((id) => !support.includes(id));
+    const dataOnly = code.length > 0 && code.every(isData);
+    if (dataOnly) extra.dataOnly = true;
     for (const id of active) {
       const t = index.symbols[id];
       const r = runs[id];
       const name = t.name || id;
       const regression = t.tags?.kind === "regression";
+      const cv = coversOf(index, t);
+      const ofData = dataOnly || (cv.length > 0 && cv.every(isData));
       const row = (result) => red.push({ id, name: t.test?.titlePath?.at(-1) ?? name, ac: t.tags?.ac || [], kind: t.tags?.kind || "example", result });
       if (!r) { row("no-run"); reasons.push(`${name}: no recorded run (hitl-index test --task ${taskId})`); }
       else if (r.testBodyHash !== t.bodyHash) { row("stale"); reasons.push(`${name}: run is stale (test changed since last run)`); }
-      else if (r.outcome === "pass" && !relock && !regression) { row("passes"); reasons.push(`${name}: passes against the stub (vacuous test; a test of unchanged behaviour is @kind regression)`); }
+      else if (r.outcome === "pass" && !relock && !regression && !ofData) { row("passes"); reasons.push(`${name}: passes against the stub (vacuous test; a test of unchanged behaviour is @kind regression)`); }
       else if (r.outcome === "error" && !String(r.message || "").includes(SENTINEL)) { row("broken"); reasons.push(`${name}: errors without the TODO(impl) sentinel: ${r.message || ""}`); }
       else if (r.outcome === "skip") { row("skipped"); reasons.push(`${name}: skipped`); }
       // 0.9: a reopened test that was rewritten must fail against the current code (it shows the new behaviour)
       else if (lock.tests[id]?.stage === "reopened" && t.bodyHash !== lock.tests[id].lockedBodyHash && r.outcome === "pass") {
         row("passes");
         reasons.push(`${name}: rewritten after the reopen but passes against the current code; it must fail to show the new behaviour (the human may add --force when the code already does it)`);
-      } else row(r.outcome === "pass" ? (regression && !relock ? "passes (regression)" : "passes") : r.outcome === "error" ? "reached-stub" : "assertion-failed");
+      } else row(r.outcome === "pass" ? (relock ? "passes" : regression ? "passes (regression)" : ofData ? "passes (data)" : "passes") : r.outcome === "error" ? "reached-stub" : "assertion-failed");
     }
     // 0.16: covered/shared rows hold at the lock; tests added after the skeleton (extras) name the defect they catch
     for (const ac of task?.acs || []) {
@@ -982,11 +1090,12 @@ export function planApproval(opts) {
         if (s !== "done") reasons.push(`${index.symbols[id].name}: test support is ${s || "unknown"} (${(st[id]?.reasons || []).join("; ") || "not locked with the tests"})`);
         continue;
       }
+      if (st[id]?.legacyData) continue; // 0.29: a data symbol of a skeleton approved before 0.29 does not gate done
       if (!(s === "verified" || s === "done" || okGreen)) reasons.push(`${index.symbols[id].name}: status ${s || "unknown"} (needs verified)`);
     }
     // 0.17: a remove row is done only when the symbol is gone from the code
     for (const id of removeStillPresent(index, task)) reasons.push(`REMOVE_STILL_PRESENT: ${id.slice(id.indexOf("#") + 1)} (a remove row of ${taskId}) still exists in ${id.slice(0, id.indexOf("#"))}`);
-    if (!symIds.length && !(task?.symbols || []).some((x) => x.change === "remove")) reasons.push("task has no symbols");
+    if (!symIds.length && !(task?.symbols || []).some((x) => x.change === "remove")) { reasons.push(noSymbolReason(index, taskId, task, api, hosts)); extra.code ??= TASK_NO_SYMBOL; }
     if (reasons.length && !opts.force) return res(false);
     lt.doneAt = now;
     // 0.17: the symbols its remove rows deleted leave the lock (the done record of the task that built them stays)

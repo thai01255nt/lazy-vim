@@ -376,6 +376,20 @@ describe(`hooks (${REAL ? "real P1 lib" : "stub P1 lib"})`, () => {
     assertSilent(pre(root, "Edit", { ...inp, old_string: "nope-not-there" }));
   });
 
+  test("0.29 implementer: a body locked as data by an open task's skeleton approval is denied; main may edit it", async () => {
+    const { root, ids } = await mkProject();
+    const lf = path.join(root, ".hitl/index/skeleton.lock.json");
+    const L = JSON.parse(fs.readFileSync(lf, "utf8"));
+    L.tasks["QT-T1"].skeletonBodyHashes = { [ids.createUser]: "recorded" };
+    fs.writeFileSync(lf, JSON.stringify(L, null, 2) + "\n");
+    const f = path.join(root, "src/svc.ts");
+    assertDeny(pre(root, "Write", { file_path: f, content: IMPLEMENTED }, "hitl:implementer"), /Locked data/);
+    assertSilent(pre(root, "Write", { file_path: f, content: IMPLEMENTED }));
+    L.tasks["QT-T1"].doneAt = "2026-01-02T00:00:00Z"; // a done task's record no longer guards the body (drift reports it)
+    fs.writeFileSync(lf, JSON.stringify(L, null, 2) + "\n");
+    assertSilent(pre(root, "Write", { file_path: f, content: IMPLEMENTED }, "hitl:implementer"));
+  });
+
   test("locked test: denied for main, allowed for test-author", async () => {
     const { root } = await mkProject();
     const inp = { file_path: path.join(root, "tests/svc.test.ts"), old_string: `createUser("a@x.io");`, new_string: `createUser("b@x.io");` };

@@ -1,7 +1,7 @@
 // P2 — `hitl-index l0 <T> [--json]`: deterministic gates → reviews/<T>/l0.json (§E.8)
 import { parseArgs } from "node:util";
 import { join } from "node:path";
-import { loadApi, p2paths, writeJsonSorted, CODE_KINDS, readLock, taskSymbolIds, taskTestIds, testOwner, isTestSupport } from "../lib/lock.mjs";
+import { loadApi, p2paths, writeJsonSorted, readLock, taskSymbolIds, taskTestIds, testOwner, isTestSupport, isDataSymbol, countsAsCode, methodHosts } from "../lib/lock.mjs";
 import { mutationRequiredFor } from "../lib/config.mjs";
 import { testBudget } from "../lib/testplan.mjs";
 import { executeTest, runShell, buildCommand } from "../lib/runner.mjs";
@@ -42,7 +42,8 @@ export async function computeL0(root, config, T) {
   gates.push({ name: "drift", result: drift.summary?.block ? "fail" : "pass", detail: lockedish.slice(0, 3).map((i) => `${i.code} ${i.symbol || i.file}`).join("; ") });
   const state = await readState(root);
   const index = t.index || (await api.readIndex(root));
-  const symIds = t.statuses?.tasks?.[T]?.symbols || Object.keys(index?.symbols || {}).filter((id) => (index.symbols[id].tags?.task || []).includes(T) && CODE_KINDS.has(index.symbols[id].kind));
+  const hosts = methodHosts(index);
+  const symIds = t.statuses?.tasks?.[T]?.symbols || Object.keys(index?.symbols || {}).filter((id) => (index.symbols[id].tags?.task || []).includes(T) && countsAsCode(index, id, hosts));
   let trace = null; let inputs = null;
   try {
     inputs = await loadTraceInputs(root, config, { index: index || undefined, state, statuses: t.statuses, tasks: t.tasks });
@@ -74,6 +75,7 @@ export async function computeL0(root, config, T) {
   const perSymbol = {}; let missing = 0; let low = 0; const thr = config?.mutationThreshold ?? 0.8;
   for (const id of symIds) {
     if (isTestSupport(index.symbols[id], t.lock?.symbols?.[id])) continue; // 0.25: test support is not mutated
+    if (isDataSymbol(index, id, hosts)) continue; // 0.29: data (constants, enums, dataclasses) is not mutated
     const m = state.mutation[id];
     if (m && m.bodyHash === index.symbols[id]?.bodyHash) { perSymbol[id] = { score: m.score, survivors: m.survivors }; if (m.score < thr) low++; }
     else if (!index.symbols[id]?.stub) missing++;
@@ -90,7 +92,7 @@ export async function computeL0(root, config, T) {
   // 0.16 test economy: the task's test budget (active own tests vs new rows + 2), shown in the review report
   let budget = null;
   if (taskObj && index) {
-    const syms = taskSymbolIds(index, T, taskObj).filter((id) => CODE_KINDS.has(index.symbols[id]?.kind));
+    const syms = taskSymbolIds(index, T, taskObj, undefined, hosts).filter((id) => countsAsCode(index, id, hosts));
     const lock = t.lock || (await readLock(root));
     const own = taskTestIds(index, T, syms).filter((id) => [null, T].includes(testOwner(index, lock, id)) && index.symbols[id].test?.mode === "active");
     const b = testBudget(index, lock, taskObj, own);

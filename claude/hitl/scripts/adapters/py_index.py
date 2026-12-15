@@ -1,9 +1,17 @@
-"""py-ast@2 adapter for hitl-index (stdlib only; run with python3 -I).
+"""py-ast@3 adapter for hitl-index (stdlib only; run with python3 -I).
 
 stdin:  {"files": [{"path": rel, "content": str}], "testGlobs"?: [...], "testFiles"?: [rel]}
 stdout: {"results": [AdapterFileResult]}  (see design §E.3.1)
+
+Kinds: class, suite, function, method, test, and (py-ast@3, hitl 0.29) const: a module-level `NAME = value` or
+`NAME: T = value` whose NAME is UPPER_CASE (leading underscores and digits allowed), or any module-level name annotated
+`Final` / `Final[...]`. Lower-case module variables (`logger = ...`, `app = FastAPI()`) are not indexed. A const's doc
+(intent + tags) is the string literal right after the assignment (an attribute docstring), else the block of `#`
+comment lines directly above it (no blank line between; `#:` accepted). Its signature is `NAME` or `NAME: T`, its body
+the value expression. A name bound twice at module level, or also bound there by a def/class/import, is not indexed.
 """
 import ast
+import inspect
 import io
 import json
 import re
@@ -12,6 +20,7 @@ import tokenize
 
 STUB = re.compile(r"raise\s+NotImplementedError\s*\(\s*[rRbBuUfF]*(\"\"\"|'''|\"|')TODO\(impl\)")
 SKIP_DECO = re.compile(r"(^|\.)(skip\w*|xfail|expectedFailure)$")
+CONST_NAME = re.compile(r"^_*[A-Z][A-Z0-9_]*$")
 
 
 class Src:
@@ -80,6 +89,42 @@ def ann_type(a):
 
 def is_doc_stmt(stmt):
     return isinstance(stmt, ast.Expr) and isinstance(getattr(stmt, "value", None), ast.Constant) and isinstance(stmt.value.value, str)
+
+
+def is_final(ann):
+    """`Final`, `Final[T]`, `typing.Final`, `t.Final[T]`."""
+    t = ann.value if isinstance(ann, ast.Subscript) else ann
+    return (isinstance(t, ast.Name) and t.id == "Final") or (isinstance(t, ast.Attribute) and t.attr == "Final")
+
+
+def module_bindings(tree):
+    """name -> how many module-level statements bind it (def, class, import, assignment with a value)."""
+    out = {}
+
+    def bind(n):
+        out[n] = out.get(n, 0) + 1
+
+    def targets(t):
+        if isinstance(t, ast.Name):
+            bind(t.id)
+        elif isinstance(t, (ast.Tuple, ast.List)):
+            for e in t.elts:
+                targets(e)
+        elif isinstance(t, ast.Starred):
+            targets(t.value)
+
+    for st in tree.body:
+        if isinstance(st, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            bind(st.name)
+        elif isinstance(st, (ast.Import, ast.ImportFrom)):
+            for a in st.names:
+                bind((a.asname or a.name).split(".")[0])
+        elif isinstance(st, ast.Assign):
+            for t in st.targets:
+                targets(t)
+        elif isinstance(st, ast.AugAssign) or (isinstance(st, ast.AnnAssign) and st.value is not None):
+            targets(st.target)
+    return out
 
 
 def calls_in(nodes):
@@ -190,6 +235,26 @@ def parse_file(f, test_file):
             if chars is not None:
                 body_text = "".join(chars)
         fn_like = kind in ("function", "method", "test")
+        # py-ast@3 (hitl 0.29): a class whose body still has a `TODO(impl)` comment (also one after its last statement,
+        # indented inside it, as in `# TODO(impl): define audit fields`) is unfinished data. Not hashed.
+        todo_open = False
+        if kind == "class":
+            lines = text.split("\n")
+            last = node.end_lineno
+            n = node.end_lineno + 1
+            while n <= len(lines):
+                ln = lines[n - 1]
+                st_ = ln.lstrip()
+                if not st_:
+                    n += 1
+                    continue
+                if st_.startswith("#") and len(ln) - len(st_) > node.col_offset:
+                    last = n
+                    n += 1
+                    continue
+                break
+            todo_open = any(colon[0] <= line <= last and col > node.col_offset and re.match(r"#\s*TODO\(impl[\s):]", s)
+                            for line, col, s in src.comments)
         comment_lines = []
         if fn_like:
             for line, col, s in src.comments:
@@ -213,6 +278,7 @@ def parse_file(f, test_file):
             "doc": ast.get_docstring(node, clean=True),
             "bodyText": body_text,
             "commentLines": comment_lines,
+            **({"todoOpen": True} if todo_open else {}),
             "stub": bool(fn_like and STUB.search(body_text)),
             "locals": locals_ if fn_like else {},
             "calleesRaw": calls_in(stmts) if fn_like else [],
@@ -240,8 +306,62 @@ def parse_file(f, test_file):
             elif isinstance(st, ast.ClassDef):
                 walk_class(st, qual + ".", qual, exported and not st.name.startswith("_"), skip)
 
-    for st in tree.body:
-        if isinstance(st, (ast.FunctionDef, ast.AsyncFunctionDef)):
+    # py-ast@3: module constants (kind const), see the module docstring
+    bound = module_bindings(tree)
+    full_comments = {}  # line -> text of a comment that is alone on its line
+    for line, col, s in src.comments:
+        if not text[src.starts[line - 1]:src.tok_off(line, col)].strip():
+            full_comments[line] = s
+
+    def const_doc(st, nxt):
+        """(doc, docSpan, last line of the symbol): the attribute docstring after it, else the comment block above."""
+        if nxt is not None and is_doc_stmt(nxt):
+            return inspect.cleandoc(nxt.value.value), {"start": nxt.lineno, "end": nxt.end_lineno}, nxt.end_lineno
+        lines = []
+        n = st.lineno - 1
+        while n >= 1 and n in full_comments and not full_comments[n].startswith("#!"):
+            lines.append(n)
+            n -= 1
+        if not lines:
+            return None, None, st.end_lineno
+        lines.reverse()
+        doc = "\n".join(re.sub(r"^#:?[ \t]?", "", full_comments[k]) for k in lines)
+        return doc, {"start": lines[0], "end": lines[-1]}, st.end_lineno
+
+    def emit_const(st, nxt):
+        if isinstance(st, ast.Assign):
+            if len(st.targets) != 1 or not isinstance(st.targets[0], ast.Name):
+                return
+            target, ann = st.targets[0], None
+        elif isinstance(st, ast.AnnAssign):
+            if not isinstance(st.target, ast.Name) or st.value is None:
+                return
+            target, ann = st.target, st.annotation
+        else:
+            return
+        name = target.id
+        if not (CONST_NAME.match(name) or (ann is not None and is_final(ann))) or bound.get(name, 0) != 1:
+            return
+        head = ann if ann is not None else target
+        s0 = src.off(st.lineno, st.col_offset)
+        h1 = src.off(head.end_lineno, head.end_col_offset)
+        end = src.off(st.end_lineno, st.end_col_offset)
+        eq = text.find("=", h1)
+        if eq < 0 or eq >= end:
+            return
+        doc, doc_span, last = const_doc(st, nxt)
+        res["symbols"].append({
+            "name": name, "kind": "const", "parentName": None, "exported": not name.startswith("_"), "async": False,
+            "sigText": text[s0:h1].strip(), "doc": doc, "bodyText": text[eq + 1:end],
+            "commentLines": [], "stub": False, "locals": {}, "calleesRaw": [],
+            "span": {"start": st.lineno, "end": last}, "docSpan": doc_span,
+            "bodySpan": {"start": text.count("\n", 0, eq) + 1, "end": st.end_lineno}, "test": None,
+        })
+
+    for i, st in enumerate(tree.body):
+        if isinstance(st, (ast.Assign, ast.AnnAssign)):
+            emit_const(st, tree.body[i + 1] if i + 1 < len(tree.body) else None)
+        elif isinstance(st, (ast.FunctionDef, ast.AsyncFunctionDef)):
             if test_file and st.name.startswith("test"):
                 emit(st, st.name, "test", None, False, test={"titlePath": [st.name], "mode": "skip" if deco_skip(st) else "active"})
             else:

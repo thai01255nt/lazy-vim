@@ -5,7 +5,7 @@
 import { parseArgs } from "node:util";
 import { promises as fsp } from "node:fs";
 import { join, resolve } from "node:path";
-import { loadApi, taskSymbolIds, CODE_KINDS, isTestSupport } from "../lib/lock.mjs";
+import { loadApi, taskSymbolIds, CODE_KINDS, isTestSupport, isDataSymbol, methodHosts } from "../lib/lock.mjs";
 import { readState, recordMutation } from "../lib/state.mjs";
 import { buildCommand, runShell, langOfFile } from "../lib/runner.mjs";
 
@@ -120,8 +120,9 @@ export async function run(argv, ctx) {
   const state = await readState(ctx.root);
   let ids = v.task ? taskSymbolIds(index, v.task, tasks.find((t) => t.id === v.task), api)
     : Object.keys(index.symbols).filter((id) => (index.symbols[id].tags?.task || []).length);
-  // 0.25: test support (@impl test-author) is test code: never mutated
-  ids = ids.filter((id) => CODE_KINDS.has(index.symbols[id]?.kind) && !index.symbols[id].stub && !isTestSupport(index.symbols[id]));
+  // 0.25: test support (@impl test-author) is test code: never mutated; 0.29: nor data (a module constant is CODE_KINDS)
+  const hosts = methodHosts(index);
+  ids = ids.filter((id) => CODE_KINDS.has(index.symbols[id]?.kind) && !index.symbols[id].stub && !isTestSupport(index.symbols[id]) && !isDataSymbol(index, id, hosts));
   const changed = v.all ? ids : ids.filter((id) => state.mutation[id]?.bodyHash !== index.symbols[id].bodyHash);
   const byLang = {};
   for (const id of changed) { const l = langOfFile(index.symbols[id].file, ctx.config, api); (byLang[l] || (byLang[l] = [])).push(id); }
