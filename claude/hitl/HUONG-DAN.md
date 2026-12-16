@@ -197,6 +197,10 @@ yet.` khi test chỉ chạy tới hàm đó qua một hàm gọi còn là stub (
 - Muốn tỉa test: `hitl-index tests audit <change>` liệt kê ứng viên; bạn chọn, rồi `/hitl:approve <T> tests`.
 - Fixture, fake, builder chỉ test dùng (0.25) mang `@impl test-author` và nằm trong file test. Test-author viết chúng
   trong `/hitl:test` cùng test, `/hitl:approve <T> tests` khoá chúng cùng test, và implementer không bao giờ sửa chúng.
+- Hàm quá đơn giản không cần test (0.30): nói với Claude "hàm `format_order_id` không cần test" ở bước nào cũng được.
+  Claude ghi tag `@notest <lý do>` (lý do tuỳ chọn) vào docstring của hàm đó (ở bước tasks: ô `notest` trong dòng
+  `### Symbols`). Sau khi skeleton đã duyệt, bạn duyệt lại hàm đó: `/hitl:approve <T> skeleton format_order_id`. Hàm
+  vẫn được implement như thường; không cần test riêng để xong. Claude không tự thêm tag này.
 
 ### Để Claude build hết rồi review một lần (nâng cao)
 ```

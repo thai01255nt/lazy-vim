@@ -122,9 +122,12 @@ export async function computeDriftFrom(root, index, opts = {}) {
       add(lvl, "SIG_CHANGED", id, `${ref(id)} (locked ${l.task}) signature changed since approval${s.callers.length ? ` — affected callers: ${s.callers.map(ref).join(", ")}` : ""}.${reo || ` Needs human re-approval (/hitl:approve ${owner}).`}`, { affected: s.callers, approved, current: cur(s), task: owner });
     // every owning task done (e.g. after /hitl:tidy): the change-level intent re-approval, which needs no @task tags
     const doneChange = !open.length && changeOfFile(L.tasks[owner]?.file || "").change;
-    const reapprove = doneChange ? `/hitl:approve ${doneChange} intent` : `/hitl:approve ${owner}`;
+    // 0.30: an open task re-approves one symbol's intent with its skeleton stage (`/hitl:approve <T>` alone would pick
+    // the task's next stage, e.g. done)
+    const reapprove = doneChange ? `/hitl:approve ${doneChange} intent` : `/hitl:approve ${owner} skeleton ${ref(id)}`;
+    const nt = s.tags?.notest != null ? " Its @notest mark counts once re-approved." : "";
     if (l.intentHash && s.intentHash !== l.intentHash)
-      add(lvl, "INTENT_CHANGED", id, `${ref(id)} (locked ${l.task}) intent changed since approval${s.callers.length ? ` — affected callers: ${s.callers.map(ref).join(", ")}` : ""}.${reo || ` Needs human re-approval (${reapprove}).`}`, { affected: s.callers, approved, current: cur(s), task: owner });
+      add(lvl, "INTENT_CHANGED", id, `${ref(id)} (locked ${l.task}) intent changed since approval${s.callers.length ? ` — affected callers: ${s.callers.map(ref).join(", ")}` : ""}.${reo || ` Needs human re-approval (${reapprove}).`}${nt}`, { affected: s.callers, approved, current: cur(s), task: owner, ...(reo ? {} : { reapprove }) });
     if ((s.stub || s.todos?.length) && l.todoHash && s.todoHash !== l.todoHash) add("info", "TODO_FLOW_CHANGED", id, `${ref(id)} TODO(impl) steps changed since approval`);
     if (l.impl && s.tags.impl && s.tags.impl !== l.impl) add("info", "IMPL_CHANGED", id, `${ref(id)} @impl ${l.impl} → ${s.tags.impl}`);
     // 0.25: a test-support body locked with the tests changes only through /hitl:test + /hitl:approve <T> tests (like a

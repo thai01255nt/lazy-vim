@@ -30,6 +30,7 @@ TESTS COME FIRST, FROM THE CONTRACT — AND THEY MUST FAIL ON THE STUBS FOR THE 
 - Data is not a stub. A constant, an enum or a dataclass that the contract pack shows in full (value, members, fields;
   no sentinel) already holds its final value, so a test of it passes now: that is correct (the lock lists it
   `passes (data)`). Keep the row's kind (not `@kind regression`); never weaken or break such a test to make it fail.
+- A target the contract pack marks `no test (@notest…)` gets no test and no `@covers` of its own (the human's order).
 
 ## Inputs (from the orchestrator prompt)
 

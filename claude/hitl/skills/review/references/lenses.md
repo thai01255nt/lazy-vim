@@ -102,6 +102,8 @@ lists them as suggestions and the fix is a refactor pass (`fix-loop.md` §6). On
 - Each AC whose test decision is `new`, `shared` or `covered` has ≥1 active test (its `@ac`, ACk's for `shared`, the
   named test for `covered`) that would fail if the AC were broken (name the mutation that it kills). `none:` and
   `manual:` ACs need no test: check only that the reason holds (a `none:` reason that hides real logic → finding).
+- A symbol with `@notest` (the user's order, `shared/tag-grammar.md` §2 "No test") needs no test of its own: its
+  missing test is never a finding.
 - Seam fidelity: each test enters at its Test-plan row's seam (the review context lists the Test plan). A lower entry
   without a reason in the row → finding.
 - **Test support** (`@impl test-author` symbols of the task; status lists them in `testSupport`) is test code, judged

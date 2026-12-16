@@ -122,7 +122,8 @@ export async function run(argv, ctx) {
     : Object.keys(index.symbols).filter((id) => (index.symbols[id].tags?.task || []).length);
   // 0.25: test support (@impl test-author) is test code: never mutated; 0.29: nor data (a module constant is CODE_KINDS)
   const hosts = methodHosts(index);
-  ids = ids.filter((id) => CODE_KINDS.has(index.symbols[id]?.kind) && !index.symbols[id].stub && !isTestSupport(index.symbols[id]) && !isDataSymbol(index, id, hosts));
+  // 0.30: nor a @notest symbol (no test of its own by the human's choice)
+  ids = ids.filter((id) => CODE_KINDS.has(index.symbols[id]?.kind) && !index.symbols[id].stub && !isTestSupport(index.symbols[id]) && !isDataSymbol(index, id, hosts) && index.symbols[id].tags?.notest == null);
   const changed = v.all ? ids : ids.filter((id) => state.mutation[id]?.bodyHash !== index.symbols[id].bodyHash);
   const byLang = {};
   for (const id of changed) { const l = langOfFile(index.symbols[id].file, ctx.config, api); (byLang[l] || (byLang[l] = [])).push(id); }

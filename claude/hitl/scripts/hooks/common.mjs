@@ -262,7 +262,7 @@ export function approveBinding(args) {
 const fixOr = (it, f) => (it.fix ? `Ask the user to choose — ${it.fix}.` : it.task ? f(it) : it.message || f(it));
 const HINT = {
   SIG_CHANGED: (it) => fixOr(it, (x) => `Needs human re-approval (/hitl:approve ${x.task || "<T>"}).`),
-  INTENT_CHANGED: (it) => fixOr(it, (x) => `Needs human re-approval (/hitl:approve ${x.task || "<T>"}).`),
+  INTENT_CHANGED: (it) => fixOr(it, (x) => `Needs human re-approval (${x.reapprove || `/hitl:approve ${x.task || "<T>"}`}).${/@notest/.test(x.message || "") ? " Its @notest mark counts once re-approved." : ""}`),
   TODO_FLOW_CHANGED: (it) => fixOr(it, () => "TODO(impl) steps changed since approval."),
   ARCHIVED_BODY_CHANGED: (it) => fixOr(it, () => "Body of an archived change's symbol changed; the user claims it into an open task or accepts it (/hitl:sync)."),
   ORPHAN: (it) => `add @task ${it.task || "<KEY>-T<n>"} @impl agent @status skeleton.`,

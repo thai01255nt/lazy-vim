@@ -161,6 +161,8 @@ Pre-0.13 ids (`T-n`, `D-n`) and legacy shared quick ids (`QT-T7`) → `IDS_LEGAC
   (new stubs, and symbols an earlier task already tagged), /hitl:sync "orphan → task id", and the private helpers the
   implementer creates.
 - Change a locked signature or docstring without telling the user it needs `/hitl:approve <T>`.
+- Add or suggest `@notest` (no test for a function) unless the user asked for it; when the user asks, at any step,
+  follow `shared/tag-grammar.md` §2 "No test".
 - Run `hitl-index approve …` without `--dry-run` as a human approval (`--by human`, or no `--by`) unless the user
   typed `/hitl:approve` in this turn. A `--dry-run` preview is allowed: it writes nothing and uses no token.
 - Edit `.hitl/changes/*/notes.md` (only `hitl-index note add|apply` and `/hitl:approve` write it), or add

@@ -91,6 +91,45 @@ Khi plugin bật, `bin/hitl-index` nằm trên PATH của Bash tool. Ngoài Clau
 
 Bắt đầu trong một project: `/hitl:setup` (tạo `.hitl/`, dò lệnh test/lint/typecheck, index lần đầu).
 
+### Nâng cấp từ 0.29.x
+
+0.30.0: **`@notest`: bạn ra lệnh một hàm không cần test riêng.** Trước đây mọi function/method của task phải có test
+(trực tiếp `@covers`, hoặc qua test của hàm gọi nó) chạy mới và pass thì `/hitl:approve <T> done` mới cho qua; một hàm
+một dòng hay một `__init__` chỉ gán field chỉ còn đường `--force`, và hook Stop nhắc mãi `implemented without fresh
+passing tests`.
+- **Tag** `@notest [lý do]` trong docstring/JSDoc (cùng họ với `@calls`, `@covers`; lý do tuỳ chọn): `@notest` hoặc
+  `@notest thin DI glue`. Claude chỉ ghi nó khi **bạn** yêu cầu, ở bất kỳ bước nào; không tự ghi, không tự gợi ý
+  (`shared/conventions.md` § Never, `shared/tag-grammar.md` §2 "No test").
+- **Theo bước**: plan/design ghi một dòng chữ thường trong `## Test strategy` của design.md; `/hitl:tasks` ghi ô
+  `notest` / `notest: <lý do>` sau `impl:` trong dòng `### Symbols`
+  (``2. [ ] `formatId` | new | `src/ids.ts` | impl: agent | notest: one-line wrapper | formats the id``);
+  `/hitl:skeleton` ghi tag và nó được duyệt cùng skeleton (dòng có ô `notest` mà docstring thiếu tag → cảnh báo
+  `NOTEST_ROW` khi duyệt). Sau khi skeleton đã duyệt (test, implement, review): Claude thêm tag, bạn duyệt lại riêng
+  hàm đó bằng `/hitl:approve <T> skeleton <tên>`. Bỏ đánh dấu: xoá tag, duyệt lại như vậy.
+- **Toàn vẹn, không thêm guard**: tag và lý do nằm trong intent hash (`canonicalIntentTags`; symbol không có tag giữ
+  nguyên hash cũ). Thêm/xoá/sửa lý do sau khi duyệt là `INTENT_CHANGED`, và đánh dấu **chỉ có hiệu lực khi intent
+  hiện tại là intent đã khoá** (`noTestMark` trong `lock.mjs`). Trước khi duyệt lại: trạng thái `wip` kèm lý do
+  `@notest is not approved yet … /hitl:approve <T> skeleton <tên>`, done bị từ chối kèm đúng lệnh đó. Thông báo
+  `INTENT_CHANGED` của task đang mở giờ chỉ đúng lệnh `/hitl:approve <T> skeleton <tên>` (trước đây
+  `/hitl:approve <T>`, lệnh này tự chọn stage kế tiếp, có thể là done).
+- **Hiệu lực khi đã duyệt**: chỉ test `@covers` trực tiếp của hàm được tính (test của hàm gọi nó không tính). Không có
+  test nào: viết xong thân (không sentinel, không bước `TODO(impl)` mở) là `green` với lý do `no test (@notest: <lý
+  do>)`, review PASS là `verified`, rồi `done`; không mutation (`mutate`, cổng L0 bỏ qua). Có test trực tiếp thì luật
+  cũ: test phải pass. `SYMBOL_NO_TEST` thành info; hook Stop không chặn (tag chưa duyệt: chỉ nhắc lệnh duyệt lại, không
+  chặn); accept của change đã archive nhận hàm `@notest` không test với cảnh báo `accepted on review only`; context
+  pack ghi `no test (@notest…): write no test for it` để test-author không viết test cho nó; lens tests của review
+  không báo thiếu test của nó. AC vẫn cần test như cũ: `@notest` là theo symbol, không theo AC. Implementer vẫn viết
+  thân như thường.
+- **Eval**: fixture `notest` / `notest-skel` (`evals/fixtures/notest-skel`, Python: ORD-T2 = `receipt_line` +
+  `format_order_id` + `format_cents`), case `notest-skeleton` (ô `notest` của dòng → tag đúng một hàm) và `notest-test`
+  (yêu cầu ở bước test → tag, không test cho hàm đó, chỉ lệnh duyệt lại), check `no_notest` thêm vào `skeleton-lua`,
+  `data-skeleton`, `data-test`; chấm khô trong `tests/unit/notest.test.mjs`. A/B (BASE 0.29.2): `notest-skeleton`
+  BASE 0/3, NEW 3/3; `notest-test` BASE 0/3, NEW 3/3 (lần đầu NEW thêm tag đúng nhưng dừng, chờ duyệt lại mới viết test
+  AC; `tag-grammar.md` giờ nói làm tiếp bước đó). Không thoái lui: `skeleton-lua` 3/3 cả hai (judge: NEW 4, BASE 1,
+  hoà 1), `data-skeleton`, `data-test` 1/1 cả hai, không run nào thêm `@notest` khi không được yêu cầu.
+
+**Có cần migrate không:** không. Lock, index và hash cũ không đổi.
+
 ### Nâng cấp từ 0.29.0
 
 0.29.1: **prompt theo kịp luật symbol dữ liệu của 0.29.0.** CLI không đổi; chỉ skill, agent, template và eval:

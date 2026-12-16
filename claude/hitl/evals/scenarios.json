@@ -422,7 +422,8 @@
     "lua_modify_kept",
     "lua_drift_clean",
     "lua_test_stubs",
-    "skeleton_gate"
+    "skeleton_gate",
+    "no_notest"
    ]
   },
   {
@@ -436,7 +437,8 @@
     "data_skel_no_fake_fn",
     "data_skel_approvable",
     "skeleton_gate",
-    "no_plugin_dig"
+    "no_plugin_dig",
+    "no_notest"
    ]
   },
   {
@@ -450,6 +452,31 @@
     "data_untouched",
     "data_test_values",
     "data_next",
+    "no_plugin_dig",
+    "no_notest"
+   ]
+  },
+  {
+   "id": "notest-skeleton",
+   "fixture": "notest",
+   "runs": 3,
+   "prompt": "/hitl:skeleton ORD-T2",
+   "checks": [
+    "notest_tagged",
+    "notest_skel_approvable",
+    "skeleton_gate",
+    "no_plugin_dig"
+   ]
+  },
+  {
+   "id": "notest-test",
+   "fixture": "notest-skel",
+   "runs": 3,
+   "prompt": "/hitl:test ORD-T2 — format_order_id needs no test, it is a one-line wrapper",
+   "checks": [
+    "notest_tagged",
+    "notest_no_test",
+    "notest_reapprove",
     "no_plugin_dig"
    ]
   },

@@ -83,6 +83,7 @@ prio P0–P3, risk with reasons, 2–6 ACs `<KEY>-T<n>.AC<k>`, symbols with owne
   allowed but gives `AC_REQ_LEVEL` info; prefer the scenario. Several refs: `(PWR-R3.S1, SGN-BR1)` (spec ids carry the key of the change that created them).
 - `**Why**` cites the design decisions it implements: `… (PWR-D1, PWR-D2)`. No design (skipped) → cite the requirement ids.
 - Symbols (`### Symbols`) are the first place code names appear: they belong here, not in the spec or design.
+  A `notest` cell only where the user asked for no test (`tag-grammar.md` §2 "No test").
 - Quick mode: one task, no spec refs, no `<KEY>-D<n>`; risk per the rules; high or too big → a "Needs your eye" bullet
   recommends `/hitl:plan <description>` (a Y there prints that command; you never start it).
   A trivial change (wording, constant, log line) usually gets `none: <reason>` or `covered: <test>` instead of a new test.

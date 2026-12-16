@@ -32,6 +32,10 @@
 #                   the enum OrderStatus and the constant FINAL_STATUSES in a new app/status.py, two ACs, risk low), todo
 #         data-skel = data + the skeleton of ORD-T1 (the enum and the constant written complete and tagged, two skipped
 #                   test stubs) approved by the human, so /hitl:test ORD-T1 fills tests that pass at the first lock
+#         notest    = data + ORD-T2 (receipt line, 0.30): receipt_line calls the one-line helper format_order_id, whose
+#                   ### Symbols row carries `notest: one-line wrapper`, and format_cents (a plain row), todo
+#         notest-skel = data + ORD-T2 with plain rows and its skeleton (three stubs, one skipped test stub for AC1) approved
+#                   by the human, so /hitl:test ORD-T2 runs with the user's request that format_order_id needs no test
 #         churn-overlap = churn + two unlinked active changes on the same code (0.13.1, /hitl:overlap): feat-waive (premium
 #                   customers settle without the fee: contradicts FEE-R1) and feat-report (the monthly report shows the fee
 #                   of each settlement), both with a task on settle in src/settle.ts
@@ -163,14 +167,34 @@ case "$kind" in
       CLI note apply --change feat-fee N-1 --impact FEE-R1.S2=behaviour --from "/hitl:plan feat-fee amend N-1" >/dev/null
     fi
     gitc ;;
-  data|data-skel)
+  data|data-skel|notest|notest-skel)
     cp -R "$HERE/data-app/." "$dest/"
     cd "$dest"
+    if [ "$kind" = notest ] || [ "$kind" = notest-skel ]; then
+      # 0.30: ORD-T2 (receipt line) with a one-line helper format_order_id; `notest` marks its row (the user asked at the
+      # tasks step), `notest-skel` has a plain row (the user asks at the test step)
+      cell=""; [ "$kind" = notest ] && cell=' notest: one-line wrapper |'
+      printf '%s\n' '' '## ORD-T2 Receipt line of an order' \
+        '- prio: P2 | risk: low | impl: agent | blocked-by: none | status: todo' \
+        '**Why**: the shop prints one line per order on the receipt' '' '### Acceptance criteria' \
+        '- [ ] ORD-T2.AC1 Given order 7 with item prices of 250 and 100 cents When its receipt line is made Then it reads "ORD-0007: 3.50"' \
+        '' '### Symbols' \
+        '1. [ ] `receipt_line` | new | `app/receipt.py` | impl: agent | creates file; the receipt line of an order: its id and its total' \
+        "2. [ ] \`format_order_id\` | new | \`app/receipt.py\` | impl: agent |$cell the order id as \"ORD-\" and 4 digits" \
+        '3. [ ] `format_cents` | new | `app/receipt.py` | impl: agent | cents as a decimal amount with 2 digits' \
+        '' '### Test plan' '| ac | test | kind | oracle | seam | author |' '|----|------|------|--------|------|--------|' \
+        '| AC1 | new: the id or the total on the line is wrong | example | spec | receipt_line | test-author |' >> .hitl/changes/feat-order-status/tasks.md
+    fi
     CLI init --json >/dev/null; CLI index --all >/dev/null
     if [ "$kind" = data-skel ]; then
       cp -R "$HERE/data-skel/." .
       CLI index --all >/dev/null
       HITL_E2E=1 CLI approve ORD-T1 --stage skeleton --by human >/dev/null
+      CLI status --sync-tags >/dev/null
+    elif [ "$kind" = notest-skel ]; then
+      cp -R "$HERE/notest-skel/." .
+      CLI index --all >/dev/null
+      HITL_E2E=1 CLI approve ORD-T2 --stage skeleton --by human >/dev/null
       CLI status --sync-tags >/dev/null
     fi
     gitc ;;

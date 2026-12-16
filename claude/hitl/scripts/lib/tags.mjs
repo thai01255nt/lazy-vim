@@ -1,6 +1,6 @@
 // Reserved-tag grammar for intent docstrings (§E.3.5).
 import { AC_ID_RE, DEC_ID_RE, LEGACY_AC_RE, LEGACY_DEC_RE, LEGACY_TASK_RE, TASK_ID_RE } from "./specids.mjs";
-export const RESERVED = ["task", "impl", "status", "prio", "calls", "concurrency", "covers", "ac", "kind", "origin", "risk", "dec", "catches"];
+export const RESERVED = ["task", "impl", "status", "prio", "calls", "concurrency", "covers", "ac", "kind", "origin", "risk", "dec", "catches", "notest"];
 const LISTS = new Set(["task", "calls", "covers", "ac", "dec"]);
 const TASKID = TASK_ID_RE;
 const ACID = AC_ID_RE;
@@ -20,8 +20,11 @@ const ENUMS = {
 const ITEM = { task: TASKID, ac: ACID, calls: REF, covers: REF, dec: DECID };
 // 0.16: free-text scalars (a test's `@catches <the defect it catches>`)
 const TEXT = new Set(["catches"]);
+// 0.30: `@notest [reason]` — the human exempts this code symbol from the test-coverage rule; the reason is optional
+// (bare tag → ""). Part of the intent hash, so adding, removing or rewording it after approval is intent drift.
+const OPTIONAL = new Set(["notest"]);
 
-export const emptyTags = () => ({ task: [], impl: null, status: null, prio: null, calls: [], concurrency: null, covers: [], ac: [], kind: null, origin: null, risk: null, dec: [], catches: null });
+export const emptyTags = () => ({ task: [], impl: null, status: null, prio: null, calls: [], concurrency: null, covers: [], ac: [], kind: null, origin: null, risk: null, dec: [], catches: null, notest: null });
 
 const AT = /(^|\s)@([A-Za-z][\w-]*)/g;
 
@@ -50,6 +53,7 @@ export function parseDoc(doc) {
     const pairs = tagLine(line);
     if (!pairs) { prose.push(line); continue; }
     for (const [tag, value] of pairs) {
+      if (OPTIONAL.has(tag)) { tags[tag] = value.replace(/\s+/g, " "); continue; }
       if (!value) { bad(tag, value, `@${tag} needs a value`); continue; }
       if (LISTS.has(tag)) {
         // 0.16: items are separated by commas and/or spaces (`@ac PWR-T12.AC1 FEC-T1.AC4`)
@@ -81,5 +85,12 @@ export function formatStatusEdit(docText, newStatus) {
   return task.test(docText) ? docText.replace(task, (_, pre, t) => `${pre}${t} @status ${newStatus}`) : docText;
 }
 
-/** Canonical form of the intent-relevant tags (calls + concurrency) used in intentHash. */
-export const canonicalIntentTags = (tags) => `calls:${[...(tags.calls || [])].sort().join(",")};concurrency:${tags.concurrency ?? ""}`;
+/** True when the symbol carries `@notest` (with or without a reason). */
+export const hasNoTest = (tags) => tags?.notest != null;
+
+/**
+ * Canonical form of the intent-relevant tags (calls + concurrency, 0.30: + notest and its reason) used in intentHash.
+ * `notest` is appended only when present, so the hash of a symbol without it is the same as before 0.30.
+ */
+export const canonicalIntentTags = (tags) => `calls:${[...(tags.calls || [])].sort().join(",")};concurrency:${tags.concurrency ?? ""}`
+  + (hasNoTest(tags) ? `;notest:${tags.notest}` : "");

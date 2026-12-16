@@ -168,7 +168,8 @@ export async function buildContext(root, target, { contract = false, budget = 12
     const s = S[t.id];
     const parent = s.parent && S[s.parent] ? ` (${s.kind} of ${S[s.parent].exported ? "exported " : ""}${S[s.parent].kind} ${S[s.parent].name})` : ` (${s.exported ? "exported " : ""}${s.kind})`;
     const impl = s.tags.impl || t.row?.impl || "?";
-    const out = [`### ${n}. ${s.name} — impl: ${impl}${impl === "test-author" ? " (test support: the test-author writes it with the tests)" : ""} — status: ${statusOf(t.id)} — file: ${s.file}${parent}`];
+    const nt = s.tags?.notest != null ? ` — no test (@notest${s.tags.notest ? `: ${s.tags.notest}` : ""}): write no test for it` : "";
+    const out = [`### ${n}. ${s.name} — impl: ${impl}${impl === "test-author" ? " (test support: the test-author writes it with the tests)" : ""}${nt} — status: ${statusOf(t.id)} — file: ${s.file}${parent}`];
     if (t.row?.purpose) out.push(`purpose: ${t.row.purpose}`);
     out.push("```" + fence(s.file.endsWith(".py") ? "py" : "ts"), await source(s), "```");
     const l = lock.symbols[t.id];

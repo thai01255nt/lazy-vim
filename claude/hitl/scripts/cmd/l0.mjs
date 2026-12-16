@@ -76,6 +76,7 @@ export async function computeL0(root, config, T) {
   for (const id of symIds) {
     if (isTestSupport(index.symbols[id], t.lock?.symbols?.[id])) continue; // 0.25: test support is not mutated
     if (isDataSymbol(index, id, hosts)) continue; // 0.29: data (constants, enums, dataclasses) is not mutated
+    if (index.symbols[id]?.tags?.notest != null) continue; // 0.30: nor a @notest symbol
     const m = state.mutation[id];
     if (m && m.bodyHash === index.symbols[id]?.bodyHash) { perSymbol[id] = { score: m.score, survivors: m.survivors }; if (m.score < thr) low++; }
     else if (!index.symbols[id]?.stub) missing++;

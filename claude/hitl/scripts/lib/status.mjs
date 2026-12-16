@@ -1,5 +1,5 @@
 // P2 — status machine (§E.6). Pure: computeStatuses(index, lock, state, config, tasks).
-import { CODE_KINDS, isTest, coversOf, taskSymbolIds, taskRisk, isOverride, lockedTasks, openReopen, isTestSupport, methodHosts, isDataSymbol, countsAsCode } from "./lock.mjs";
+import { CODE_KINDS, isTest, coversOf, taskSymbolIds, taskRisk, isOverride, lockedTasks, openReopen, isTestSupport, methodHosts, isDataSymbol, countsAsCode, noTestMark, noTestText } from "./lock.mjs";
 import { nextForTask } from "./nextstep.mjs";
 import { mutationRequiredFor, isTestFile, DEFAULTS } from "./config.mjs";
 import { acPlan, testOverrides } from "./testplan.mjs";
@@ -162,9 +162,13 @@ export function unreachableVia(index, state, id, cov = directCoverage(index)) {
  * - a fresh failing test → red; the sentinel, or open TODO(impl) steps of T → skeleton;
  * - all tests fresh and passing → done (T's done record matches the body) / verified (T's review PASS) / green;
  * - no active test, T is done and its done record matches the body → done; else wip.
+ * 0.30: an approved `@notest` mark (noTestMark) counts only the symbol's direct `@covers` tests (a caller's tests judge
+ * the caller); with none, its written body counts like all-pass: green → verified (T's review PASS; no mutation) → done.
  */
 function statusFor(index, lock, state, config, id, T, facts, owners, archivedOf = () => null, noTest = () => false) {
   const S = index.symbols[id];
+  const mark = noTestMark(S, lock.symbols?.[id]);
+  if (mark?.approved && facts.indirect) facts = { ...facts, A: [], failing: [], allPass: false, stale: false, indirect: false, reasons: [] };
   const reasons = [...facts.reasons];
   const { stale } = facts;
   const lt = T ? lock.tasks?.[T] : null;
@@ -188,18 +192,21 @@ function statusFor(index, lock, state, config, id, T, facts, owners, archivedOf 
   if (steps) { reasons.push(`${steps} open TODO(impl) step(s) for ${T}`); return { status: "skeleton", stale, reasons }; }
   // 0.16: a task whose test plan gives no AC a new or shared test (only none / manual / covered) may have code with no
   // test of its own: it counts like all-pass once its body is written (covered tests run with the task at review)
-  const byPlan = !facts.A.length && !facts.failing.length && T && noTest(T);
+  const byMark = !facts.A.length && !facts.failing.length && !!mark?.approved;
+  const byPlan = !byMark && !facts.A.length && !facts.failing.length && T && noTest(T);
+  if (byMark) reasons.push(noTestText(mark));
   if (byPlan) reasons.push("no test of its own by the test plan (none/manual/covered)");
-  if (facts.allPass || byPlan) {
+  if (facts.allPass || byPlan || byMark) {
     const task = T || lock.symbols?.[id]?.task;
     const rv = state.reviews?.[task]; const mut = state.mutation?.[id];
     const impl = S.tags?.impl || lock.symbols?.[id]?.impl;
     const thr = config?.mutationThreshold ?? 0.8;
-    const mutOk = !mutationRequiredFor(config, lock.tasks?.[task]?.risk || "high") || impl === "manual" || (mut && mut.bodyHash === S.bodyHash && mut.score >= thr);
+    // 0.30: a @notest symbol is never mutated (mutate and l0 skip it)
+    const mutOk = !mutationRequiredFor(config, lock.tasks?.[task]?.risk || "high") || impl === "manual" || !!mark || (mut && mut.bodyHash === S.bodyHash && mut.score >= thr);
     if (lock.tasks?.[task]?.doneBodyHashes?.[id] && lock.tasks[task].doneBodyHashes[id] === S.bodyHash) return { status: "done", stale, reasons };
     if (rv && rv.verdict === "PASS" && rv.bodyHashes?.[id] === S.bodyHash && mutOk) return { status: "verified", stale, reasons };
     if (rv && rv.verdict === "PASS" && !mutOk) reasons.push("mutation score below threshold or missing");
-    reasons.push(`${facts.A.length} test(s) pass`);
+    if (!byMark) reasons.push(`${facts.A.length} test(s) pass`);
     return { status: "green", stale, reasons };
   }
   // a symbol no test covers, approved done with T (e.g. `--force` by the human): done while its body is the recorded one
@@ -208,7 +215,15 @@ function statusFor(index, lock, state, config, id, T, facts, owners, archivedOf 
     return { status: "done", stale, reasons };
   }
   if (!facts.A.length) reasons.push("no active tests"); else reasons.push("tests not run fresh or not all passing");
+  if (mark && !mark.approved) reasons.push(notApprovedText(lock, id, T, S));
   return { status: "wip", stale, reasons };
+}
+
+/** 0.30: why a `@notest` mark has no effect yet (it is not in the approved intent). */
+export function notApprovedText(lock, id, T, S) {
+  const owner = T || lock.symbols?.[id]?.task || "<T>";
+  return lock.symbols?.[id] ? `@notest is not approved yet (the intent changed since the approval): the human re-approves it with /hitl:approve ${owner} skeleton ${S.name}`
+    : `@notest is approved with the skeleton (/hitl:approve ${owner} skeleton)`;
 }
 
 /**

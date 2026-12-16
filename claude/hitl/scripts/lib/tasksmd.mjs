@@ -40,7 +40,8 @@ const RXN = {
   temp: /^\*\*Temp\*\*: ?`?([\w.$:/#-]+)`? \((data|api|event|flag|shim)\)(?: [—–-] (.*))?$/,
   removes: /^\*\*Removes\*\*: ?(.+)$/,
   superseded: new RegExp(`^- superseded: (${AC_ID_SRC}) → (none|${TASK_ID_SRC}(?:\\.AC\\d+)?)(?: \\((${AMEND_ID_SRC})\\))?$`),
-  symbol: /^(\d+)\. \[( |x)\] `([^`]+)` \| (new|modify|remove) \| `([^`]+)` \| impl: (agent|manual|test-author) \| (.+)$/,
+  // 0.30: an optional `notest` / `notest: <reason>` cell after impl (the human's order: no test for this symbol)
+  symbol: /^(\d+)\. \[( |x)\] `([^`]+)` \| (new|modify|remove) \| `([^`]+)` \| impl: (agent|manual|test-author)( \| notest(?::\s*([^|]*?))?)? \| (.+)$/,
   planning: /^← Planning: (\S+)$/,
   change: /^← Change: (\S+)(?: \| key: (\S+))?$/,
   status: /^> status: (draft|approved)/,
@@ -164,7 +165,7 @@ export function parseTasksMd(text, file, { legacy = false } = {}) {
     else if (section === "acceptance criteria" && (m = line.match(RX.superseded))) task.superseded.push({ ac: m[1], by: m[2], amend: m[3] || null });
     else if (section === "acceptance criteria" && /^- superseded:/.test(line)) task.parseErrors.push(`malformed superseded line (want "- superseded: <AC id> → <new AC or task id | none> (<KEY>-A<n>)"): ${line}`);
     else if (section === "symbols" && (m = line.match(RX.symbol)))
-      task.symbols.push({ order: Number(m[1]), ref: m[3], change: m[4], file: m[5], impl: m[6], purpose: m[7].trim(), done: m[2] === "x" });
+      task.symbols.push({ order: Number(m[1]), ref: m[3], change: m[4], file: m[5], impl: m[6], purpose: m[9].trim(), done: m[2] === "x", ...(m[7] ? { notest: (m[8] || "").trim() } : {}) });
     else if (section === "symbols" && /^\d+\. /.test(line)) task.parseErrors.push(`malformed symbol line: ${line}`);
     else if (section === "test plan" && /^\|/.test(line)) {
       const cells = splitRow(line);

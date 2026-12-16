@@ -82,6 +82,7 @@ For each row (`@prio` = row number; it only breaks ties — implement order is c
   list it in its caller's `@calls` (that, not the row position, puts it before the caller in the work order);
   mention it at the gate. Never add helpers silently.
 - Respect `@impl manual` rows: stub only, same as agent rows (the human writes the body later).
+- A row with a `notest` cell, or the user's request → `@notest [reason]` (`tag-grammar.md` §2 "No test"); never otherwise.
 - `impl: test-author` rows (test support: fixtures, fakes, test data builders, helpers only tests use): the same stub
   shape, in the row's file, which is expected to be a test file (config `testGlobs` + `extraTestGlobs`;
   `skeleton-py.md` § Test support stub). Outside one the approval warns `IMPL_OWNER_FILE` and the human writes the body,

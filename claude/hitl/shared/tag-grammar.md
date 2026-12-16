@@ -15,7 +15,7 @@ The parser is `scripts/lib/tags.mjs`; this file is documentation only.
 ```
 doc        := line*
 tag-line   := WS* "@" RESERVED value? ( WS+ "@" RESERVED value? )* WS*
-RESERVED   := task | impl | status | prio | calls | concurrency | covers | ac | kind | origin | risk | dec | catches
+RESERVED   := task | impl | status | prio | calls | concurrency | covers | ac | kind | origin | risk | dec | catches | notest
 value      := text up to the next WS "@" RESERVED, or end of line, trimmed
 task       := TASKID (SEP TASKID)*                          TASKID := KEY "-T" [0-9]+   KEY := [A-Z]{2,5}
 SEP        := ("," | WS) WS*                               (list items: commas and/or spaces)
@@ -31,13 +31,14 @@ origin     := "skeleton" | "test-author" | "human" | "agent-posthoc"
 risk       := "low" | "high"                               (per-symbol override; rare)
 dec        := DECID (SEP DECID)*                            DECID := KEY "-D" [0-9]+
 catches    := free text: the production defect that makes the test fail (tests only)
+notest     := optional free text: why the symbol needs no test (code only; bare `@notest` is valid)
 ```
 
 ## 2. Rules
 - A line is a tag-line only if **every** `@word` on it is reserved. Otherwise the whole line is prose.
   So `@param`, `@returns`, `@throws` lines stay in the intent. Never mix them with reserved tags on one line.
-- Intent = prose lines (JSDoc `*` stripped, trimmed, blank runs collapsed). Intent + `@calls` + `@concurrency`
-  are hashed into the locked contract; `@status`, `@prio`, `@impl`, `@task`, `@dec` are not.
+- Intent = prose lines (JSDoc `*` stripped, trimmed, blank runs collapsed). Intent + `@calls` + `@concurrency` +
+  `@notest` (with its reason) are hashed into the locked contract; `@status`, `@prio`, `@impl`, `@task`, `@dec` are not.
 - Intent prose is one current contract for its own symbol: a `modify` rewrites it whole (no sentence per task); an
   orchestrator names its callee/enum instead of re-explaining it; an enum alone defines each status. Ids (`<KEY>-T<n>`,
   `<KEY>-T<n>.AC<k>`, `<KEY>-D<n>`, spec and change ids) live only in tags (`@task`, `@dec`, tests' `@ac`), never in prose; drift reports
@@ -83,6 +84,23 @@ catches    := free text: the production defect that makes the test fail (tests o
     skips it, the work order leaves it out, mutation and `SYMBOL_NO_TEST` ignore it.
   - The implementer never edits it. Once locked, only the test-author changes its body, through the same path as a
     locked test: `/hitl:test <T>`, then `/hitl:approve <T> tests`. A body changed since the lock is drift `SUPPORT_CHANGED`.
+- **No test** (0.30, `@notest [reason]`): the human's order that one function or method needs no test of its own, for
+  example a one-line wrapper or a plain `__init__`. Rules:
+  - Only on the user's request. Never add or suggest it on your own, and never to get past a failing or missing test.
+  - Where it goes, by step. Plan or design (no symbols yet): one line in design.md `## Test strategy` in plain words
+    (`The order id formatter needs no test of its own (the user's request).`); /hitl:tasks turns that line into the
+    row's `notest` cell. Tasks: the row's `notest` cell,
+    ``2. [ ] `formatId` | new | `src/ids.ts` | impl: agent | notest: one-line wrapper | formats the id``. Skeleton: the
+    `@notest <reason>` tag on its own line in the docstring; it is approved with the skeleton. After the skeleton
+    approval (test, implement, review): add the tag, tell the user to re-approve that symbol any time before done
+    (`/hitl:approve <T> skeleton <name>`), and go on with the step: the other work does not wait for it. The reason
+    is optional: write the user's words, else a bare `@notest`.
+  - Effect, once approved: no test stub and no test for it (ACs still get their tests), and the implementer writes its
+    body as usual. With no `@covers` test of its own (callers' tests do not count), it is green once written, verified
+    by the review, then done; `SYMBOL_NO_TEST` is info, the Stop hook does not ask for its tests, mutation skips it.
+    A test that names it in `@covers` still counts and must pass.
+  - It is part of the intent hash: adding, removing or rewording it after the approval is `INTENT_CHANGED`, and the mark
+    has no effect until the human re-approves it. Removing it: delete the tag; the same re-approval follows.
 - One symbol, several tasks (a later task's `modify` row appends its id: `@task PWR-T2, PWR-T3`): status is computed per task.
   For task T it is `skeleton` while the sentinel or open `TODO(impl)` steps of T remain; a done task stays done when a
   later task changes the symbol. `@status` shows the lowest; `hitl-index status <T>` shows T's.
@@ -111,6 +129,7 @@ catches    := free text: the production defect that makes the test fail (tests o
 | `@origin` | test | who wrote it: skeleton (stub) / test-author / human / agent-posthoc |
 | `@risk` | code | rare per-symbol override of task risk |
 | `@dec` | code | design decision(s) `<KEY>-D<n>` of the task's change this symbol embodies (spec link; not hashed) |
+| `@notest` | code | the user's order: no test of its own; optional reason (§2 "No test"; hashed) |
 
 ## 4. Examples
 

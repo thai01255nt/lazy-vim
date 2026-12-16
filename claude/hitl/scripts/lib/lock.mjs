@@ -5,7 +5,7 @@ import { promises as fsp } from "node:fs";
 import { join, dirname, basename } from "node:path";
 import { HITL_DIR } from "./paths.mjs";
 import { archivedChangeOf, removeStillPresent } from "./tasksmd.mjs";
-import { testState, openStepsFor } from "./status.mjs";
+import { testState, openStepsFor, directCoverage } from "./status.mjs";
 import { blockingNotes, applyCommand, changeWait, waitReasons } from "./notes.mjs";
 import { acPlan, duplicateTestNames, resolveCovered, rewriteTargets, rowsOf, testBudget, testOverrides } from "./testplan.mjs";
 import { mutationRequiredFor, isTestFile, DEFAULTS } from "./config.mjs";
@@ -187,6 +187,19 @@ export const TEST_SUPPORT = "test-author";
 /** 0.25: the IMPL_OWNER_FILE text for test support outside the test globs (approve warning and drift item). */
 export const supportOutsideTests = (s) => `${s.name}: @impl test-author (test support) in ${s.file}, which is not a test file (config testGlobs + extraTestGlobs). The test-author reads and writes only test files, so you write its body before the tests lock; or move it into a test file, or add its path to extraTestGlobs`;
 export const isTestSupport = (sym, entry) => (sym?.tags?.impl || entry?.impl) === TEST_SUPPORT;
+
+/**
+ * 0.30: the `@notest` mark of a code symbol (shared/tag-grammar.md §2), or null. `{reason, approved}`: reason is the
+ * optional text after the tag ("" when bare); approved = the symbol's current intent (which hashes the tag and its
+ * reason) is the locked one. A mark added, removed or reworded after the approval is intent drift and has no effect
+ * until the human re-approves it (/hitl:approve <T> skeleton <name>): no separate guard.
+ */
+export function noTestMark(sym, entry) {
+  if (sym?.tags?.notest == null) return null;
+  return { reason: sym.tags.notest, approved: !!(entry?.intentHash && entry.intentHash === sym.intentHash) };
+}
+/** "no test (@notest: <reason>)" / "no test (@notest)". */
+export const noTestText = (mark) => `no test (@notest${mark?.reason ? `: ${mark.reason}` : ""})`;
 
 export function resolveRefLocal(index, ref, fromFile) {
   if (!ref || !index?.symbols) return null;
@@ -592,6 +605,9 @@ function planAcceptApproval(opts, lock) {
     if (open.length) { reasons.push(`${nm}: owned by open task ${open.map((t) => `${t} (${status(t)})`).join(", ")}: it is claimed, approve it there (/hitl:approve ${open[0]} skeleton ${nm})`); continue; }
     if (symDrift(id).sig) { reasons.push(`${nm}: signature changed: claim it into a task`); continue; }
     const ts = testState(index, state, id);
+    // 0.30: a @notest symbol (the accept approves its current intent, the tag included) needs no test; its direct
+    // @covers tests, when it has some, must pass as usual
+    if (s.tags?.notest != null && !(directCoverage(index).get(id) || []).some((t) => index.symbols[t]?.test?.mode === "active")) { warnings.push(`${nm}: ${noTestText(noTestMark(s, null))}; accepted on review only`); continue; }
     if (ts.state === "no tests" && !["function", "method"].includes(s.kind)) warnings.push(`${nm}: ${s.kind} has no covering test; accepted on review only`);
     else if (ts.state !== "fresh pass") reasons.push(`${nm}: covering tests are ${ts.state === "no tests" ? "missing" : ts.state} (run hitl-index test; accept needs fresh passing tests)`);
   }
@@ -819,6 +835,8 @@ export function planApproval(opts) {
       else if (!r) reasons.push(`symbol ${sym.ref} not found in index (expected in ${sym.file})${/\.py$/.test(sym.file || "") && /^_*[a-z]\w*$/.test(sym.ref) ? "; a Python module variable is indexed only when its name is UPPER_CASE or it is annotated Final" : ""}`);
       else if (r.ambiguous) reasons.push(`symbol ${sym.ref} is ambiguous: ${r.ambiguous.join(", ")}`);
       else if (!(index.symbols[r.id].tags?.task || []).includes(taskId)) reasons.push(`symbol ${sym.ref} has no @task ${taskId} tag`);
+      // 0.30: a row marked `notest` is written as the `@notest` tag (the tag is what counts; the row only carries it)
+      else if (sym.notest != null && index.symbols[r.id].tags?.notest == null) warnings.push(`NOTEST_ROW ${sym.ref}: its ### Symbols row says notest but its docstring has no @notest tag: add \`@notest${sym.notest ? ` ${sym.notest}` : ""}\` or it needs tests`);
     }
     // 0.16: what an AC needs depends on its test decision (testplan.mjs): new → a stub with its @ac; shared:<ACk> → one
     // stub carrying both @ac ids; covered:<ref> → the ref resolves to an indexed test; none / manual → nothing
@@ -1091,7 +1109,12 @@ export function planApproval(opts) {
         continue;
       }
       if (st[id]?.legacyData) continue; // 0.29: a data symbol of a skeleton approved before 0.29 does not gate done
-      if (!(s === "verified" || s === "done" || okGreen)) reasons.push(`${index.symbols[id].name}: status ${s || "unknown"} (needs verified)`);
+      if (s === "verified" || s === "done" || okGreen) continue;
+      // 0.30: an approved @notest mark makes a symbol without a direct test verified by the review alone (status.mjs);
+      // a mark added after the approval counts only once the human re-approves the intent
+      const mark = noTestMark(index.symbols[id], lock.symbols[id]);
+      const hint = mark && !mark.approved ? `; @notest is not approved yet: the human re-approves it with /hitl:approve ${taskId} skeleton ${index.symbols[id].name}` : "";
+      reasons.push(`${index.symbols[id].name}: status ${s || "unknown"} (needs verified)${hint}`);
     }
     // 0.17: a remove row is done only when the symbol is gone from the code
     for (const id of removeStillPresent(index, task)) reasons.push(`REMOVE_STILL_PRESENT: ${id.slice(id.indexOf("#") + 1)} (a remove row of ${taskId}) still exists in ${id.slice(0, id.indexOf("#"))}`);

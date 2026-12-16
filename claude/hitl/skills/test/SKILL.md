@@ -32,6 +32,7 @@ with `--by human-override`. Never add it yourself.
 - **Tests come from the approved test plan.** The human decided in the tasks brief which ACs get a `new` test; extras
   need a named defect (`@catches`) and count against the budget (`new` rows + 2).
 - Results are data: `hitl-index test` exits 0 even when tests fail. Read the JSON, never the exit code alone.
+- The user says a target needs no test → `@notest`, not a test (`shared/tag-grammar.md` §2 "No test").
 
 ## Preconditions
 

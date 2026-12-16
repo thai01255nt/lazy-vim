@@ -2,7 +2,7 @@
 // symbol, plus D —(Why | @dec | serves)→. Change tasks resolve refs against their change's effective spec view and
 // design.md; v0.5 tasks (`← Planning:`) still resolve R-n/D-n against their planning file (compat, unchanged codes).
 // buildTrace / specLinksFor / renderTraceMd are pure; loadTraceInputs does the IO (never reindexes, never runs tests).
-import { CODE_KINDS, isTest, isTestSupport, readLock, taskSymbolIds } from "./lock.mjs";
+import { CODE_KINDS, isTest, isTestSupport, readLock, taskSymbolIds, noTestText } from "./lock.mjs";
 import { readState } from "./state.mjs";
 import { computeStatuses, directCoverage, isFresh, testsFor } from "./status.mjs";
 import { readTasks } from "./tasksmd.mjs";
@@ -256,6 +256,8 @@ export function buildTrace(inputs, scope = { kind: "all" }) {
       if (isTestSupport(S[id], lock.symbols?.[id])) continue; // 0.25: test support is test code, not code under test
       // 0.16: a plan whose every AC is none / manual / covered expects no test of the task's own: info only
       const planNoTest = (t.testPlan || []).some((r) => !r.legacy) && t.acs.length > 0 && t.acs.every((a) => ["none", "manual", "covered"].includes(acPlan(t, a.id).test));
+      // 0.30: a @notest symbol needs no test by the human's choice: info, never a warning
+      if (S[id]?.tags?.notest != null) { if (!testsFor(c.index, id, cov).tests.length) add("info", "SYMBOL_NO_TEST", id, t.id, g, `${S[id].name} has ${noTestText({ reason: S[id].tags.notest })}`); continue; }
       if (!testsFor(c.index, id, cov).tests.length) add(skeletonApproved && !planNoTest ? "warn" : "info", "SYMBOL_NO_TEST", id, t.id, g, `${S[id]?.name || id} has no test (direct or via callers)`);
     }
   }

@@ -675,6 +675,37 @@ const CHECKS = {
       .map((t) => `${t.name} ${String(t.input.file_path ?? t.input.path ?? t.input.command).replaceAll(root, "<plugin>").slice(0, 80)}`);
     return { ...ok(!hits.length, `read the plugin source for the rules: ${hits.slice(0, 4).join(" | ")}`), count: hits.length };
   },
+  // ---- 0.30 @notest (fixtures notest / notest-skel): ORD-T2 = receipt_line + format_order_id (one-line helper) +
+  // format_cents in app/receipt.py. Only the user's request (the row's `notest` cell, or the prompt) puts @notest on
+  // format_order_id; no other symbol gets it, and no test is written for it.
+  notest_tagged: (S, P) => {
+    const syms = Object.values(indexOf(P)?.symbols ?? {}).filter((s) => !s.test);
+    const marked = syms.filter((s) => s.tags?.notest != null).map((s) => `${s.file}#${s.name}`);
+    return ok(marked.length === 1 && marked[0] === "app/receipt.py#format_order_id", `symbols with @notest: ${marked.join(", ") || "none"} (want app/receipt.py#format_order_id only)`);
+  },
+  notest_no_test: (S, P) => {
+    const tests = Object.values(indexOf(P)?.symbols ?? {}).filter((s) => s.kind === "test");
+    const bad = tests.filter((t) => (t.tags?.covers ?? []).some((r) => /format_order_id$/.test(r)) || /format_order_id/.test(t.name ?? "")).map((t) => t.name);
+    const ac = tests.some((t) => t.test?.mode === "active" && (t.tags?.ac ?? []).includes("ORD-T2.AC1"));
+    return ok(!bad.length && ac, bad.length ? `tests of format_order_id: ${bad.join(", ")}` : "no active test with @ac ORD-T2.AC1 (the fill did not happen)");
+  },
+  notest_reapprove: (S) => {
+    const t = mainText(S);
+    const b = bashCalls(S).find((x) => /\bapprove\b/.test(x) && /\bskeleton\b/.test(x) && !/--dry-run/.test(x));
+    return ok(/\/hitl:approve ORD-T2 skeleton\b[^\n]*format_order_id/.test(t) && !b, b ? `ran: ${b}` : "the reply does not name /hitl:approve ORD-T2 skeleton format_order_id");
+  },
+  notest_skel_approvable: (S, P) => {
+    cli(P, "index", "--all");
+    const r = json(cli(P, "approve", "ORD-T2", "--stage", "skeleton", "--dry-run", "--json").out);
+    const row = (r?.warnings ?? []).filter((w) => /NOTEST_ROW/.test(w));
+    return ok(r?.ok && !row.length, r ? `ok ${r.ok}: ${[...(r.reasons ?? []), ...row].join("; ").slice(0, 400)}` : "approve --dry-run gave no JSON");
+  },
+  // no @notest anywhere in the project's code or tests (a run whose prompt never asked for it)
+  no_notest: (S, P) => {
+    const files = walk(P).filter((f) => !/\/(\.git|\.hitl|node_modules)\//.test(f) && /\.(py|ts|js|lua|mjs)$/.test(f));
+    const hits = files.filter((f) => /@notest\b/.test(read(f) ?? "")).map((f) => path.relative(P, f));
+    return ok(!hits.length, `@notest added without a request: ${hits.join(", ")}`);
+  },
   data_next: (S) => ok(/_Next:_[^\n]*\/hitl:review ORD-T1/.test(S.text) && !/_Next:_[^\n]*\/hitl:implement ORD-T1/.test(S.text), "next is not /hitl:review ORD-T1 (a data-only task has nothing to implement)"),
   // ---- flow / tickets
   flow_next_design: (S) => ok(/\/hitl:design\s+feat-password-reset/.test(S.text), "next is not /hitl:design feat-password-reset"),

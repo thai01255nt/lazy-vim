@@ -1,7 +1,8 @@
 // Stop / SubagentStop hook (design §D.7): mechanical verification-before-completion.
 // Blocks finishing (max 2 times per streak) when agent-implemented symbols touched this session
 // have no fresh passing tests (computed status wip|red), unless the tests can only reach the symbol through a task
-// caller that is still a stub (unreachableVia in lib/status.mjs).
+// caller that is still a stub (unreachableVia in lib/status.mjs). An approved `@notest` symbol without a direct test is
+// green once written (lib/status.mjs), so it never blocks; a mark not approved yet gives a reminder, never a block.
 import { run, role, projectRootOrExit, silent, emit, api, optionalLib, readSession, updateSession, shortName } from "./common.mjs";
 
 const MAX_BLOCKS = 2;
@@ -60,6 +61,12 @@ async function main(input) {
       // 0.26: written before its caller (implement step 3 "unreachable"): its tests reach it only through a task caller
       // that is still a stub, so no fresh pass is possible yet; the caller's turn verifies it (implement step 5).
       if (typeof statusLib.unreachableVia === "function") offenders = offenders.filter((S) => !statusLib.unreachableVia(index, state, S.id));
+      // 0.30: a @notest mark the human has not re-approved yet: only the human can act (no block, one reminder)
+      const pending = offenders.filter((S) => S.tags && S.tags.notest != null && per[S.id].status === "wip" && !(lock.symbols && lock.symbols[S.id] && lock.symbols[S.id].intentHash === S.intentHash));
+      if (pending.length) {
+        offenders = offenders.filter((S) => !pending.includes(S));
+        for (const S of pending) warnings.push(`${S.name || shortName(S.id)} has @notest, which counts once the human re-approves it (/hitl:approve ${(S.tags.task || [])[0] || "<T>"} skeleton ${S.name || shortName(S.id)})`);
+      }
     }
   }
 
