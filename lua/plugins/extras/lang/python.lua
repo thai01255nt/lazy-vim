@@ -97,7 +97,7 @@ return {
     opts = function(_, opts)
       -- vim.list_extend(opts.ensure_installed, { "pyright", "black", "ruff-lsp", "ruff" })
       vim.list_extend(opts.ensure_installed, {
-        "pyright",
+        "basedpyright", -- goi pypi: mason cai bang python3 -m venv + pip (can python3-venv)
         "black",
         "debugpy",
         "ruff",
@@ -116,19 +116,41 @@ return {
           end
         end,
       }
-      opts.servers.pyright = {
+      -- basedpyright (fork cua pyright) thay cho pyright; tat pyright de khong chay 2 server
+      opts.servers.pyright = { enabled = false }
+      opts.servers.basedpyright = {
+        -- uu tien basedpyright cua project ($VIRTUAL_ENV, <root>/.venv, <root>/venv), khong co thi ban cua mason
+        cmd = function(dispatchers, config)
+          local root, bin = config.root_dir, "basedpyright-langserver"
+          local cands = {}
+          if vim.env.VIRTUAL_ENV then
+            cands[#cands + 1] = vim.env.VIRTUAL_ENV .. "/bin/" .. bin
+          end
+          if root then
+            cands[#cands + 1] = root .. "/.venv/bin/" .. bin
+            cands[#cands + 1] = root .. "/venv/bin/" .. bin
+          end
+          for _, p in ipairs(cands) do
+            if vim.fn.executable(p) == 1 then
+              bin = p
+              break
+            end
+          end
+          return vim.lsp.rpc.start({ bin, "--stdio" }, dispatchers, { cwd = root })
+        end,
         on_attach = require("plugins/extras/lang/on_attach").on_attach,
         capabilities = {
           workspace = { didChangeWatchedFiles = { dynamicRegistration = true } },
         },
         settings = {
-          python = {
+          -- basedpyright doc settings duoi "basedpyright.analysis", khong phai "python.analysis"
+          basedpyright = {
             analysis = {
               autoImportCompletions = true,
               autoSearchPaths = true,
               diagnosticMode = "workspace",
               useLibraryCodeForTypes = true,
-              useLibrarySourceForTypes = true,
+              -- mac dinh cua basedpyright la "recommended" (rat strict); giu muc cua pyright truoc day
               typeCheckingMode = "standard",
             },
           },
