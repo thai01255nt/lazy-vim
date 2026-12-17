@@ -1,4 +1,5 @@
 {
+  "basedpyright": { "version": "1.40.2", "source": "pkg:pypi/basedpyright@1.40.2", "sha256": "e990b59ab7e2d2c1c201cf1b06c4d47cb1e72b57555e9d05f4afb17ea79e4ac9" },
   "black": { "version": "26.3.1", "source": "pkg:pypi/black@26.3.1", "sha256": null, "unstable": "pypi: the venv is tied to the local Python interpreter (pyvenv.cfg, venv/bin/python, its bundled pip) and pip resolves dependencies at install time; back-to-back reinstall with the same interpreter is identical, with another interpreter it is not" },
   "codelldb": { "version": "v1.12.1", "source": "pkg:github/vadimcn/vscode-lldb@v1.12.1", "sha256": "3bdbd130bcbd59cc81a0f7b832db398ffd872c7dd31ffafe5b6754bf32b3e9e4" },
   "debugpy": { "version": "1.8.20", "source": "pkg:pypi/debugpy@1.8.20", "sha256": null, "unstable": "pypi: the venv is tied to the local Python interpreter (pyvenv.cfg, venv/bin/python, its bundled pip) and pip resolves dependencies at install time; back-to-back reinstall with the same interpreter is identical, with another interpreter it is not" },
