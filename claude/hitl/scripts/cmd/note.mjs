@@ -163,7 +163,7 @@ async function apply(a, ctx, json) {
   if (!a.change) throw usage("--change is required");
   const id = a._[0] || null;
   if (id && !isNoteId(id)) throw usage(`not a note id: ${id}`);
-  const { parseImpact, classErrors, computeImpact, impactLine } = await import("../lib/impact.mjs");
+  const { parseImpact, classErrors, computeImpact, impactLine, supersedeMap } = await import("../lib/impact.mjs");
   const pi = parseImpact(a.impact);
   if (pi.errors.length) throw usage(pi.errors.join("; "));
   const c = await loadChangeCtx(ctx.root, ctx.config, a.change);
@@ -203,7 +203,8 @@ async function apply(a, ctx, json) {
   }
   const statusOf = (T) => c.g.statuses.tasks?.[T]?.status ?? null;
   const symbolOf = Object.assign({}, ...live.map((n) => n.meta?.symbols || {}), v.symbols);
-  const imp = computeImpact({ entries: pi.entries, tasks: c.tasks, index: c.g.index, lock: c.g.lock, resolve: c.resolve, statusOf, symbolOf, keepDone: !!brief });
+  const imp = computeImpact({ entries: pi.entries, tasks: c.tasks, index: c.g.index, lock: c.g.lock, resolve: c.resolve, statusOf, symbolOf, keepDone: !!brief,
+    supersededBy: supersedeMap(c.ch.design?.decisions) });
   // 0.17: take-overs — locked tests of other tasks (done here, or archived) that the amend set's `rewrite:` rows name
   const takeovers = [];
   if (brief) {

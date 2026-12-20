@@ -342,8 +342,10 @@ export function computeStatuses(index, lock, state, config, tasks) {
     symbols[id] = r.overall; perTask[id] = r.byTask;
   }
   // status of id for task T: computed per task (owners), or for a ### Symbols row T has not started on
+  // test support is judged per task too (open TODO(impl) steps of T, the re-lock command), as approve's tests stage,
+  // also a support class with methods, which does not count as code
   const forTask = (id, T) => perTask[id]?.[T]
-    || (countsAsCode(index, id, hosts) ? statusFor(index, lock, state, config, id, T, facts(id), tasksOfSymbol(index, lock, id), archivedOf, noTest) : symbols[id]);
+    || (countsAsCode(index, id, hosts) || isTestSupport(index.symbols[id], lock.symbols?.[id]) ? statusFor(index, lock, state, config, id, T, facts(id), tasksOfSymbol(index, lock, id), archivedOf, noTest) : symbols[id]);
   for (const id of ids) { // classes: min of their members
     const S = index.symbols[id];
     if (S.kind !== "class") continue;

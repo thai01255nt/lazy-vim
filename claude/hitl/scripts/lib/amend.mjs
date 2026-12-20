@@ -13,6 +13,7 @@ import { AMEND_ID_RE, DROPPED, TASK_KINDS, TEMP_NEEDS_DEPLOY, hasLockedTaskWork 
 import { resolveRef } from "./graph.mjs";
 import { resolveCovered } from "./testplan.mjs";
 import { tidyMarkdown } from "./mdstyle.mjs";
+import { decisionSuccessors, supersedeMap } from "./impact.mjs";
 
 /** Order of the work kinds (revert is not ordered: it restores base for half-done work the human chose not to keep). */
 export const KIND_RANK = { prep: 1, expand: 2, migrate: 3, switch: 4, contract: 5 };
@@ -271,6 +272,7 @@ export function callPass({ index, lock = {}, seeds = [], depth = CALL_DEPTH, lim
  * assert the old behaviour). 0.18 dependency pass (`calls`, callPass): the callers of every symbol the amendment changes
  * or removes — `@dec` of a changed decision, a symbol ref, a symbol a `contract`-class AC's locked test covers, and the
  * `modify` / `remove` rows of the amendment's own tasks (`amend`) — with their tests and the data-model entities.
+ * A changed decision also matches `@dec` / Why naming its `superseded by` successors in `design` (0.30.1).
  * ctx: {refs, tasks (all tasks, any change), change (id), view?, resolveSpecRef?, design?, index, lock, resolve?, archivedOf?,
  * amend?, impact?:[{ref, class}], depth?, limit?, entities?:[names from data-model.md]}
  */
@@ -292,10 +294,14 @@ export function amendAffected(ctx) {
     if (refs.includes(a.id) || refs.includes(t.id)) via.push(refs.includes(a.id) ? a.id : t.id);
     if (via.length) acs.push({ id: a.id, task: t.id, via, superseded: a.superseded || null });
   }
-  const whyTasks = mine.filter((t) => (t.decisions || []).some((d) => decRefs.includes(d))).map((t) => ({ id: t.id, via: t.decisions.filter((d) => decRefs.includes(d)) }));
+  // a changed decision also matches through its `superseded by` successors (the amend edits @dec and the Why first)
+  const sup = supersedeMap(design?.decisions);
+  const decOf = new Map(); // decision id named in @dec / Why → the changed decision ref it stands for
+  for (const r of decRefs) for (const d of [r, ...decisionSuccessors(r, sup)]) if (!decOf.has(d)) decOf.set(d, r);
+  const whyTasks = mine.filter((t) => (t.decisions || []).some((d) => decOf.has(d))).map((t) => ({ id: t.id, via: [...new Set(t.decisions.filter((d) => decOf.has(d)).map((d) => decOf.get(d)))] }));
   const symbols = new Map();
   const addSym = (id, via) => { if (!S[id]) return; const x = symbols.get(id) || { id, name: S[id].name || shortName(id), via: [] }; if (!x.via.includes(via)) x.via.push(via); symbols.set(id, x); };
-  for (const [id, s] of Object.entries(S)) for (const d of s.tags?.dec || []) if (decRefs.includes(d)) addSym(id, `@dec ${d}`);
+  for (const [id, s] of Object.entries(S)) for (const d of s.tags?.dec || []) if (decOf.has(d)) addSym(id, d === decOf.get(d) ? `@dec ${d}` : `@dec ${d} (supersedes ${decOf.get(d)})`);
   for (const r of symRefs) { const id = ctx.resolve?.(r)?.id; if (id) addSym(id, r); }
   const acIds = new Set(acs.map((a) => a.id));
   const locked = Object.entries(lock.tests || {}).filter(([, x]) => x.stage === "locked");

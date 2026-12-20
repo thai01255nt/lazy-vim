@@ -3,7 +3,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { computeImpact, parseImpact, classErrors, impactLine, hasLockedWork } from "../../scripts/lib/impact.mjs";
+import { computeImpact, parseImpact, classErrors, impactLine, hasLockedWork, decisionSuccessors, supersedeMap } from "../../scripts/lib/impact.mjs";
+import { amendAffected } from "../../scripts/lib/amend.mjs";
 import { parseNotes } from "../../scripts/lib/notes.mjs";
 import { cli, specProject } from "./notes.test.mjs";
 
@@ -73,6 +74,43 @@ test("contract: @dec symbols (or the symbol ref, or covers of the hit ACs' tests
   assert.deepEqual(by(sc, "QT-T14").symbols, [REQ]);
 });
 
+// 0.30.1: the amend edits @dec (step 1) and the Why (step 2) before `note apply` (step 4): a superseded decision ref
+// still hits through the decisions that supersede it
+const moved = { symbols: { ...index.symbols, [HASH]: { ...index.symbols[HASH], tags: { task: ["QT-T14"], dec: ["PWR-D15"] } } } };
+const movedTasks = tasks.map((t) => (t.id === "QT-T14" ? { ...t, decisions: ["PWR-D15"] } : t));
+
+test("contract on a superseded decision: @dec / Why naming a successor (chain, cycle-safe) still reopen; without supersede info nothing does", () => {
+  const run = (supersededBy) => computeImpact({ entries: [{ ref: "PWR-D5", class: "contract" }], tasks: movedTasks, index: moved, lock, ...(supersededBy ? { supersededBy } : {}) });
+  for (const sup of [{ "PWR-D5": "PWR-D15" }, { "PWR-D5": "PWR-D9", "PWR-D9": "PWR-D15" }]) {
+    const r = run(sup);
+    assert.deepEqual([by(r, "QT-T14").reopen, by(r, "QT-T14").symbols, by(r, "QT-T14").tests, by(r, "QT-T14").via], ["skeleton", [HASH], [TT("b2")], ["PWR-D5"]],
+      `only the locked symbol whose @dec names the successor; via keeps the given ref (${JSON.stringify(sup)})`);
+    assert.equal(by(r, "PWR-T1"), undefined);
+    assert.deepEqual(r.counts, { tests: 1, skeletons: 1, tasks: 1 });
+    assert.equal(r.recheck, true);
+  }
+  for (const r of [run(), run({}), run({ "PWR-D5": "PWR-D9", "PWR-D9": "PWR-D5" })]) assert.deepEqual([r.tasks, r.recheck], [[], false], "old behaviour; a cycle ends");
+  // the ref itself still matches when the successor is also named
+  assert.deepEqual(by(computeImpact({ entries: [{ ref: "PWR-D1", class: "contract" }], tasks, index, lock, supersededBy: { "PWR-D1": "PWR-D15" } }), "QT-T14").symbols, [HASH]);
+  assert.deepEqual(decisionSuccessors("PWR-D5", { "PWR-D5": "PWR-D9", "PWR-D9": "PWR-D15", "PWR-D15": "PWR-D5" }), ["PWR-D9", "PWR-D15"]);
+  assert.deepEqual(decisionSuccessors("PWR-D5"), []);
+  assert.deepEqual(supersedeMap([{ id: "PWR-D5", supersededBy: "PWR-D15" }, { id: "PWR-D15", supersededBy: null }]), { "PWR-D5": "PWR-D15" });
+  assert.deepEqual(supersedeMap(undefined), {});
+});
+
+test("amendAffected: a superseded decision reaches the @dec symbols and Why tasks of its successors (and seeds the call pass)", () => {
+  const design = { decisions: [{ id: "PWR-D5", status: "superseded", supersededBy: "PWR-D15" }, { id: "PWR-D15", status: "accepted", supersededBy: null }] };
+  const all = movedTasks.map((t) => ({ ...t, change: "feat-x" }));
+  const ctx = { refs: ["PWR-D5"], tasks: all, change: "feat-x", index: moved, lock, impact: [{ ref: "PWR-D5", class: "contract" }] };
+  const a = amendAffected({ ...ctx, design });
+  assert.deepEqual(a.tasks, [{ id: "QT-T14", via: ["PWR-D5"] }]);
+  assert.deepEqual(a.symbols.map((x) => [x.id, x.via]), [[HASH, ["@dec PWR-D15 (supersedes PWR-D5)"]]]);
+  assert.deepEqual(a.tests.map((x) => x.id), [TT("b2")]);
+  assert.deepEqual(a.calls.seeds.map((x) => x.id), [HASH]);
+  const old = amendAffected(ctx);
+  assert.deepEqual([old.tasks, old.symbols, old.calls.seeds], [[], [], []], "no design: only the ref itself matches");
+});
+
 test("scenario: a new scenario on a covered requirement → new AC + tests on locked tasks; requirement → tasks update only", () => {
   const r = imp([{ ref: "PWR-R1.S3", class: "scenario" }]);
   assert.deepEqual(r.tasks.map((x) => [x.task, x.reopen, x.newAc]), [["PWR-T1", "tests", ["PWR-R1.S3"]], ["QT-T14", "tests", ["PWR-R1.S3"]]]);
@@ -125,4 +163,34 @@ test("note apply: guard, dry run, applied + recheck (also for wording on locked 
   // PWR-T2 is not locked: no recheck
   r = cli(root, "note", "apply", ...C, "--impact", "PWR-R2.S1=behaviour", "--json");
   assert.equal(r.json().recheck, null);
+});
+
+test("note apply after the @dec / Why edit: a superseded decision ref still reopens the locked skeleton and writes the recheck", () => {
+  const root = specProject();
+  const dir = path.join(root, ".hitl/changes/feat-password-reset");
+  // amend steps 1–2 already ran: PWR-D1 superseded by PWR-D3, @dec and the Why moved to PWR-D3
+  const df = path.join(dir, "design.md");
+  fs.writeFileSync(df, fs.readFileSync(df, "utf8").replace("| PWR-R1, PWR-BR1 | accepted |", "| PWR-R1, PWR-BR1 | superseded by PWR-D3 |")
+    .replace(/(\| PWR-D2 .*\n)/, "$1| PWR-D3 | Store a salted hash of the reset token | leak-safe, no rainbow tables | plain hash | account takeover | PWR-R1 | accepted |\n"));
+  const tf = path.join(dir, "tasks.md");
+  fs.writeFileSync(tf, fs.readFileSync(tf, "utf8").replace("hashed token (PWR-D1)", "hashed token (PWR-D3)"));
+  fs.mkdirSync(path.join(root, "src"));
+  fs.writeFileSync(path.join(root, "src/reset.ts"), "/**\n * Hash the reset token.\n * @task PWR-T1 @dec PWR-D3\n */\nexport function hashToken(t: string): string {\n  return t;\n}\n\n"
+    + "/**\n * Send the reset mail.\n * @task PWR-T1\n */\nexport function sendMail(to: string): void {\n  void to;\n}\n");
+  assert.equal(cli(root, "index").code, 0);
+  const H = "src/reset.ts#hashToken", M = "src/reset.ts#sendMail";
+  const lf = path.join(root, ".hitl/index/skeleton.lock.json");
+  const L = JSON.parse(fs.readFileSync(lf, "utf8"));
+  L.symbols = { [H]: { task: "PWR-T1" }, [M]: { task: "PWR-T1" } };
+  L.tests = { [TT("h")]: { task: "PWR-T1", ac: ["PWR-T1.AC1"], covers: [H], stage: "locked", bodyHash: "b", intentHash: "i", kind: "example", origin: "test-author" },
+    [TT("m")]: { task: "PWR-T1", ac: ["PWR-T1.AC2"], covers: [M], stage: "locked", bodyHash: "b", intentHash: "i", kind: "example", origin: "test-author" } };
+  fs.writeFileSync(lf, JSON.stringify(L));
+  const r = cli(root, "note", "apply", "--change", "feat-password-reset", "--impact", "PWR-D1=contract", "--json");
+  assert.equal(r.code, 0, r.out + r.err);
+  const j = r.json();
+  assert.deepEqual([j.tasks[0].task, j.tasks[0].reopen, j.tasks[0].symbols, j.tasks[0].tests, j.tasks[0].via], ["PWR-T1", "skeleton", [H], [TT("h")], ["PWR-D1"]]);
+  assert.equal(j.recheck, "N-1");
+  const ns = parseNotes(fs.readFileSync(path.join(dir, "notes.md"), "utf8")).notes;
+  assert.deepEqual([ns[0].kind, ns[0].status, ns[0].refs], ["recheck", "reopen pending", ["PWR-D1"]]);
+  assert.deepEqual(ns[0].meta.reopen, [{ task: "PWR-T1", stage: "skeleton", acs: [], symbols: [H] }]);
 });

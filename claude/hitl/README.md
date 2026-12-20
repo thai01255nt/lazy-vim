@@ -91,6 +91,34 @@ Khi plugin bật, `bin/hitl-index` nằm trên PATH của Bash tool. Ngoài Clau
 
 Bắt đầu trong một project: `/hitl:setup` (tạo `.hitl/`, dò lệnh test/lint/typecheck, index lần đầu).
 
+### Nâng cấp từ 0.30.0
+
+0.30.1: **`note apply` theo kịp quyết định bị thay thế.** Quy trình amend (`shared/amend-spec.md` §4.4) sửa dòng
+`@dec` trong code (bước 1) và **Why** trong tasks.md (bước 2) trước khi chạy `hitl-index note apply` (bước 4). Khi
+PWR-D5 bị thay bằng PWR-D15 thì lúc đó không còn gì ghi PWR-D5: `--impact "PWR-D5=contract"` báo "reopens 0 tests",
+không ghi note recheck, và skeleton/test đã khoá của task không bao giờ được mở lại, dù bản `--dry-run` ở cổng Apply
+(chạy trước bước 1) đã cho Impact đúng.
+- `computeImpact` (`impact.mjs`) nhận thêm `supersededBy` (từ design.md, dòng `superseded by <KEY>-D<n>`): một ref
+  quyết định cũng khớp `@dec` và Why ghi bất kỳ quyết định nào thay nó, theo cả chuỗi (D5 → D9 → D15, có chặn vòng).
+  Vẫn chỉ mở lại symbol đã khoá; `via` vẫn ghi ref người dùng đưa.
+- `amendAffected` (`amend.mjs`, phần "reached through calls" và `AMEND_UNCOVERED`) có cùng điểm mù và được sửa giống
+  vậy: symbol khớp qua quyết định thay thế ghi `@dec PWR-D15 (supersedes PWR-D5)`.
+- Test trong `tests/unit/impact.test.mjs` (unit, chuỗi thay thế, và `note apply` đầu-cuối).
+
+0.30.1 còn sửa: **class test support có thêm method vẫn được khoá cùng test.** Một class `@impl test-author` (ví dụ
+fake model server trong `tests/`) lúc skeleton chưa có method nên là data symbol; khi test-author viết method cho nó ở
+`/hitl:test` thì nó không còn được tính là code của task. Bước `tests` của `/hitl:approve` bỏ qua nó (không khoá
+`support` body, không kiểm tra sentinel/bước `TODO(impl)` còn mở), trong khi status vẫn thấy nó là test support chưa
+khoá và đòi `/hitl:approve <T> tests` mãi, chặn `/hitl:implement`.
+- `planApproval` (`lock.mjs`): bước `tests` lấy test support từ mọi symbol của task (như status), không chỉ symbol
+  tính là code; bước `done` kiểm tra và ghi done record cho cả test support đó. Tập code của implementer (RED, data-only)
+  giữ nguyên.
+- `computeStatuses` (`status.mjs`): test support được xét theo từng task (bước `TODO(impl)` còn mở của task, lệnh
+  re-lock ghi đúng task thay vì `<T>`), kể cả class có method.
+- Test trong `tests/unit/test-support.test.mjs`. Task đang kẹt: chạy lại `/hitl:approve <T> tests` sau khi nâng cấp.
+
+**Có cần migrate không:** không.
+
 ### Nâng cấp từ 0.29.x
 
 0.30.0: **`@notest`: bạn ra lệnh một hàm không cần test riêng.** Trước đây mọi function/method của task phải có test

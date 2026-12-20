@@ -3,6 +3,7 @@
 //   wording     → reopens nothing
 //   behaviour   → locked tests whose `ac` maps to the changed scenario/requirement (per AC)
 //   contract    → skeleton symbols named through @dec / the symbol ref / covers of the hit ACs' tests, plus their tests
+//   (a decision ref also hits through its `superseded by` successors: the @dec / Why edits run before `note apply`)
 //   scenario    → a new scenario on a requirement a task covers: a new AC + tests reopen on tasks with locked work
 //   requirement → a new requirement: nothing reopens; next /hitl:tasks <id> update
 import { lockedTasks, taskSymbolIds } from "./lock.mjs";
@@ -40,14 +41,25 @@ export function hasLockedWork(lock, T) {
   return !!(lt?.skeletonAt || lt?.testsAt || lt?.doneAt || Object.values(lock?.tests || {}).some((t) => t.task === T && t.stage === "locked"));
 }
 
+/** Successors of decision `ref` along `superseded by` (D5 → D9 → D15), cycle-safe. supersededBy: {id: successor id}. */
+export function decisionSuccessors(ref, supersededBy = {}) {
+  const out = [], seen = new Set([ref]);
+  for (let d = Object.hasOwn(supersededBy, ref) ? supersededBy[ref] : null; d && !seen.has(d); d = Object.hasOwn(supersededBy, d) ? supersededBy[d] : null) { seen.add(d); out.push(d); }
+  return out;
+}
+
+/** {id: successor id} of the design's decision rows marked `superseded by <KEY>-D<n>` (parseDesign rows). */
+export const supersedeMap = (decisions) => Object.fromEntries((decisions || []).filter((d) => d?.supersededBy).map((d) => [d.id, d.supersededBy]));
+
 const ownsTest = (t, T) => t.task === T || (t.ac || []).some((a) => a.startsWith(T + ".AC"));
 
 /**
- * computeImpact({entries, tasks, index, lock, resolve?, statusOf?}) -> {tasks:[{task, status, locked, reopen, acs, tests, symbols, newAc, via}],
+ * computeImpact({entries, tasks, index, lock, resolve?, statusOf?, supersededBy?}) -> {tasks:[{task, status, locked, reopen, acs, tests, symbols, newAc, via}],
  * counts:{tests, skeletons, tasks}, suggestFollowUp, tasksUpdate, recheck}. `tasks` = the change's active tasks.
  * `recheck` = a recheck note is needed: some hit task has locked work (even when nothing reopens).
+ * `supersededBy` ({id: successor}, supersedeMap): a decision ref also matches @dec / Why naming any successor of it.
  */
-export function computeImpact({ entries, tasks, index, lock, resolve, statusOf = () => null, symbolOf = {}, keepDone = false }) {
+export function computeImpact({ entries, tasks, index, lock, resolve, statusOf = () => null, symbolOf = {}, keepDone = false, supersededBy = {} }) {
   const out = [];
   let tasksUpdate = false;
   for (const t of tasks) {
@@ -78,8 +90,9 @@ export function computeImpact({ entries, tasks, index, lock, resolve, statusOf =
         }
         tasksUpdate = true;
       } else if (k === "decision") {
-        const dec = [...allSyms].filter((id) => (index?.symbols?.[id]?.tags?.dec || []).includes(ref));
-        const why = (t.decisions || []).includes(ref);
+        const names = [ref, ...decisionSuccessors(ref, supersededBy)];
+        const dec = [...allSyms].filter((id) => (index?.symbols?.[id]?.tags?.dec || []).some((d) => names.includes(d)));
+        const why = (t.decisions || []).some((d) => names.includes(d));
         hit = dec.length > 0 || why;
         if (hit && c === "contract") for (const id of (dec.length ? dec : [...lockedSyms])) if (lockedSyms.has(id)) r.symbols.add(id);
       } else if (k === "symbol") {

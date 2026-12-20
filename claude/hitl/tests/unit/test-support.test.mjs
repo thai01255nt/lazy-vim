@@ -155,6 +155,57 @@ test("done approval: test support counts as done once locked; a body changed sin
   assert.match(refused.reasons.join("\n"), /fakeMailer: test support is wip \(test support changed since the tests lock/);
 });
 
+// 0.30.1: a support class (a fake server) is a data symbol at the skeleton (no methods, only TODO(impl) steps) and
+// a method host once the test-author writes it: it no longer counts as code, but it is still the task's test support
+const FS = `${SUP_FILE}#FakeServer`;
+function supportClassIndex({ withMethods = false, todos = !withMethods, mode = "todo", body } = {}) {
+  const idx = fixtureIndex({ mode });
+  idx.symbols[FS] = { id: FS, name: "FakeServer", file: SUP_FILE, kind: "class", exported: true, async: false, features: [], callers: [], callees: [],
+    stub: false, signature: "class FakeServer", intent: "A model server that answers with canned replies.",
+    tags: { task: ["QT-T1"], impl: "test-author", status: "skeleton", prio: 3, calls: [], concurrency: "none", covers: [], ac: [] },
+    todos: todos ? ["1. answer each request with the next canned reply"] : [], flowSteps: [], ...(todos ? { dataTodo: true } : {}),
+    sigHash: "sigFS", intentHash: "intFS", todoHash: "todoFS", bodyHash: body || (withMethods ? "bodyFS2" : "bodyFS1"), span: { start: 1, end: 9 }, docSpan: null };
+  if (withMethods) idx.symbols[`${FS}.reply`] = { id: `${FS}.reply`, name: "reply", file: SUP_FILE, kind: "method", parent: FS, exported: false, async: false,
+    features: [], callers: [], callees: [], stub: false, tags: {}, todos: [], sigHash: "sigR", intentHash: "intR", bodyHash: "bodyR", span: { start: 3, end: 8 } };
+  return idx;
+}
+const CLASS_TASK = { ...TASKS[0], symbols: [...TASKS[0].symbols, { order: 3, ref: "FakeServer", change: "new", file: SUP_FILE, impl: "test-author", purpose: "canned model replies" }] };
+
+test("a support class that gains methods in /hitl:test is locked with the tests, shows no re-lock and gates done", () => {
+  const b = (o) => base({ task: CLASS_TASK, tasks: [CLASS_TASK], ...o });
+  const sk = planApproval(b({ stage: "skeleton", index: supportClassIndex() }));
+  assert.equal(sk.ok, true, sk.reasons.join("; "));
+  assert.equal(sk.lock.symbols[FS].impl, "test-author");
+  // methods written, steps still open: refused like a support function with open steps
+  const open = supportClassIndex({ withMethods: true, todos: true, mode: "active" });
+  const r0 = planApproval(b({ stage: "tests", index: open, lock: sk.lock, state: runs(open, "error", "TODO(impl): createUser") }));
+  assert.equal(r0.ok, false);
+  assert.match(r0.reasons.join("\n"), /FakeServer: test support \(@impl test-author\) still has open TODO\(impl\) steps/);
+  // written: the tests lock locks its body
+  const idx = supportClassIndex({ withMethods: true, mode: "active" });
+  const st = runs(idx, "error", "TODO(impl): createUser");
+  const r = planApproval(b({ stage: "tests", index: idx, lock: sk.lock, state: st }));
+  assert.equal(r.ok, true, r.reasons.join("; "));
+  assert.deepEqual(r.lock.symbols[FS].support, { task: "QT-T1", bodyHash: "bodyFS2", lockedAt: NOW, lockedBy: "human" });
+  assert.deepEqual(r.support, [FS]);
+  // status: done test support, no re-lock asked; next is the implement work
+  const s = computeStatuses(idx, r.lock, st, {}, [CLASS_TASK]);
+  assert.equal(s.tasks["QT-T1"].symbolStatus[FS].status, "done");
+  assert.equal(s.tasks["QT-T1"].supportChanged, undefined);
+  assert.equal(s.tasks["QT-T1"].next, "/hitl:implement QT-T1");
+  // done: needs the support lock; a lock without it (the pre-0.30.1 tests lock) is refused
+  const impl = supportClassIndex({ withMethods: true, mode: "active" });
+  for (const id of [CU, FE]) { impl.symbols[id] = { ...impl.symbols[id], stub: false, todos: [], bodyHash: id === CU ? "bodyCU2" : "bodyFE2" }; }
+  const state = { ...runs(impl, "pass", ""), reviews: { "QT-T1": { verdict: "PASS", at: NOW, bodyHashes: { [CU]: "bodyCU2", [FE]: "bodyFE2" } } } };
+  const done = planApproval(b({ stage: "done", index: impl, lock: r.lock, state, statuses: computeStatuses(impl, r.lock, state, {}, [CLASS_TASK]) }));
+  assert.equal(done.ok, true, done.reasons.join("; "));
+  assert.equal(done.lock.tasks["QT-T1"].doneBodyHashes[FS], "bodyFS2");
+  const unlocked = structuredClone(r.lock); delete unlocked.symbols[FS].support;
+  const refused = planApproval(b({ stage: "done", index: impl, lock: unlocked, state, statuses: computeStatuses(impl, unlocked, state, {}, [CLASS_TASK]) }));
+  assert.equal(refused.ok, false);
+  assert.match(refused.reasons.join("\n"), /FakeServer: test support is wip \(test support written; it is locked with the tests \(\/hitl:approve QT-T1 tests\)\)/);
+});
+
 test("drift: SUPPORT_CHANGED on a locked support body; IMPL_OWNER_FILE on a misplaced owner; no ORPHAN in test files", async () => {
   const root = mkdtempSync(join(tmpdir(), "hitl-support-"));
   const red = supportIndex({ written: true, mode: "active" });

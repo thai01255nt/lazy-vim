@@ -992,7 +992,8 @@ export function planApproval(opts) {
     if (!active.length && planNeedsTests) reasons.push("no active tests cover the task (fill the stubs with /hitl:test first)");
     // 0.25: test support (@impl test-author) is written before the tests lock, so the RED check runs through real
     // fixtures and fakes; it is locked below together with the tests
-    const support = symIds.filter((id) => isTestSupport(index.symbols[id], lock.symbols[id]));
+    // all task symbols, as status.mjs: a support class that gained methods in /hitl:test no longer counts as code
+    const support = allIds.filter((id) => isTestSupport(index.symbols[id], lock.symbols[id]));
     for (const id of support) {
       const s = index.symbols[id];
       const left = s.stub ? "the TODO(impl) sentinel" : openStepsFor(index, lock, id, taskId) ? "open TODO(impl) steps" : null;
@@ -1101,7 +1102,9 @@ export function planApproval(opts) {
     if (by === "auto" && rv?.verdict !== "PASS") { reasons.push("auto done-approval requires review verdict PASS"); return res(false); }
     // per-task status: a symbol shared with another task is judged on T's work (T's TODO steps, review, done record)
     const st = { ...(statuses?.symbols || {}), ...(statuses?.tasks?.[taskId]?.symbolStatus || {}) };
-    for (const id of symIds) {
+    // test support from all task symbols (as the tests stage): a support class with methods does not count as code
+    const supportIds = allIds.filter((id) => !symIds.includes(id) && isTestSupport(index.symbols[id], lock.symbols[id]));
+    for (const id of [...symIds, ...supportIds]) {
       const s = st[id]?.status;
       const okGreen = s === "green" && rv?.verdict === "PASS" && !mutationRequiredFor(config, risk);
       if (isTestSupport(index.symbols[id], lock.symbols[id])) { // 0.25: test support is done once locked with the tests
@@ -1128,7 +1131,7 @@ export function planApproval(opts) {
     }
     if (reo) lt.reopened = [...lt.reopened.slice(0, -1), { ...reo, closedAt: now }];
     lt.doneBodyHashes = {};
-    for (const id of symIds) { lt.doneBodyHashes[id] = index.symbols[id].bodyHash; changes.symbols.unchanged.push(id); }
+    for (const id of [...symIds, ...supportIds]) { lt.doneBodyHashes[id] = index.symbols[id].bodyHash; changes.symbols.unchanged.push(id); }
   }
   if (by === OVERRIDE) { lt.override = true; lt.overrideAt = now; }
   lock.tasks[taskId] = lt;
