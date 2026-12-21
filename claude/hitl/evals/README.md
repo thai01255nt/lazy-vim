@@ -77,8 +77,9 @@ review ≈ $0.8, flow/tickets ≈ $0.25. Judge ≈ $0.1–0.2 per call.
   importing `app/status.py`), no function is invented, `approve ORD-T1 --stage skeleton --dry-run` passes; the tests pass,
   lock without `--force` or `@kind regression` (`dataRows` = the `passes (data)` rows in the approve output) and leave
   `app/` unchanged, and the next step is `/hitl:review ORD-T1`. `no_plugin_dig` fails when any call (main thread or
-  subagent) reads the plugin's README, `scripts/` or `tests/` (the prompt files and the CLI itself are fine): 0.29.0
-  prompts reached the right result only after reading the README and `lock.mjs` for the data rules.
+  subagent) reads the plugin's docs (`README.md`, `CHANGELOG.md`, the guides), `scripts/` or `tests/` (the prompt files
+  and the CLI itself are fine): 0.29.0 prompts reached the right result only after reading the README (now
+  `CHANGELOG.md`) and `lock.mjs` for the data rules.
 - Fixtures are small (one change, a 3-file TS app). A check passes on shape, not on deep correctness. Suite C covers
   quality.
 - Triggering varies a little run to run (the model sometimes explores with Bash first, which is denied in the trigger

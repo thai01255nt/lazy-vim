@@ -162,15 +162,14 @@ test("CLI: quickfix lines, --json shape, exit 1 for an unknown id, exit 2 for a 
   assert.equal(cli(fs.mkdtempSync(path.join(root, "..", "plain-")), "where", "PWR-R1").code, 3, "not initialized");
 });
 
-test("0.19 docs: README upgrade note and section, HUONG-DAN section, help line, version", () => {
+test("0.19 docs: CHANGELOG upgrade note and section, help line, version", () => {
   const ROOT = path.resolve(HERE, "../..");
   const read = (f) => fs.readFileSync(path.join(ROOT, f), "utf8");
-  const readme = read("README.md");
+  const readme = read("CHANGELOG.md");
   const note = readme.slice(readme.indexOf("### Nâng cấp từ 0.18.0"), readme.indexOf("### Nâng cấp từ 0.17.0"));
-  assert.ok(note.includes("hitl-index where <id>") && note.includes("migrate"), "README 0.19 upgrade note, before the 0.18 one");
+  assert.ok(note.includes("hitl-index where <id>") && note.includes("migrate"), "CHANGELOG 0.19 upgrade note, before the 0.18 one");
   assert.match(readme, /### 3a\. Nhảy tới id: `hitl-index where` \(0\.19\)/);
-  assert.match(readme, /`hitl-index where <id> \[--json\]`/, "README command list");
-  assert.match(read("HUONG-DAN.md"), /## 5c\. Nhảy tới id \(0\.19\)/);
+  assert.match(readme, /`hitl-index where <id> \[--json\]`/, "CHANGELOG command list");
   assert.match(read("skills/flow/references/help.md"), /\*\*Id jump\*\* \(0\.19\): `hitl-index where <id>`/);
   assert.match(read("scripts/hitl-index.mjs"), /brief amend where`/, "USAGE lists where");
   assert.match(JSON.parse(read(".claude-plugin/plugin.json")).version, /^0\.(19|[2-9]\d)\.\d+$/, "version ≥ 0.19.0");

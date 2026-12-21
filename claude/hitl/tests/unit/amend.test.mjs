@@ -413,10 +413,10 @@ test("overwrite is gone; docs: task-changes.md is the one per-state rule set, am
   for (const f of ["shared/tag-grammar.md", "skills/skeleton/SKILL.md", "skills/tidy/SKILL.md", "agents/implementer.md", "skills/implement/SKILL.md"]) assert.match(read(f), /history\s+words/, `${f}: intent-only rule`);
   const help = read("skills/flow/references/help.md");
   for (const l of ["_Held:_", "_Amend set:_"]) assert.ok(help.includes(`| \`${l}\` |`), `legend ${l}`);
-  const readme = read("README.md");
+  const readme = read("CHANGELOG.md");
   assert.match(readme, /^### Nâng cấp từ 0\.16\.0/m);
   const note = readme.slice(readme.indexOf("### Nâng cấp từ 0.16.0"), readme.indexOf("### Nâng cấp từ 0.15.0"));
-  for (const w of ["amend brief", "PWR-A1", "superseded:", "tasks drop", "/hitl:approve", "overwrite"]) assert.ok(note.includes(w), `README 0.17 note: ${w}`);
-  assert.match(read("HUONG-DAN.md"), /amend brief/);
+  for (const w of ["amend brief", "PWR-A1", "superseded:", "tasks drop", "/hitl:approve", "overwrite"]) assert.ok(note.includes(w), `CHANGELOG 0.17 note: ${w}`);
+  for (const f of ["GUIDE.md", "HUONG-DAN.md"]) assert.match(read(f), /amend brief/, f);
   assert.match(JSON.parse(read(".claude-plugin/plugin.json")).version, /^0\.(1[7-9]|[2-9]\d)\.\d+$/, "version ≥ 0.17.0");
 });

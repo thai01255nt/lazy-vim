@@ -119,7 +119,7 @@ test("test patterns (0.8): one source of truth, inner loop, tdd routing", () => 
   assert.match(d("tdd"), /no hitl change/);
   assert.ok(!VENDORED.has("tdd"), "skills/tdd/SKILL.md is hitl's own and linted like other skills");
   assert.match(read("skills/flow/references/help.md"), /^\| `\/hitl:tdd` \|/m);
-  assert.match(read("README.md"), /^\| `\/hitl:tdd /m);
+  assert.match(read("CHANGELOG.md"), /^\| `\/hitl:tdd /m);
   const notice = read("NOTICE.md");
   assert.match(notice, /Two skills are vendored unmodified/);
   assert.match(notice, /`shared\/test-patterns\.md` — from/);
@@ -156,8 +156,9 @@ test("churn (0.9): capture rule next to Plain replies, Impact block, approve for
   assert.match(read("skills/flow/SKILL.md"), /_Note_ PWR-T14 blocked by N-3/);
   assert.match(read("skills/archive/SKILL.md"), /preconditions\.notes\.open/);
   assert.match(read("skills/flow/references/help.md"), /^\| `\/hitl:approve <id> reopen \[N-k\]` \|/m);
-  assert.match(read("README.md"), /^### 4c\. Yêu cầu đổi giữa chừng/m);
-  assert.match(read("HUONG-DAN.md"), /^## 5a\. Khi yêu cầu đổi giữa chừng/m);
+  assert.match(read("CHANGELOG.md"), /^### 4c\. Yêu cầu đổi giữa chừng/m);
+  assert.match(read("GUIDE.md"), /^- \*\*A requirement changes mid-build\.\*\*/m);
+  assert.match(read("HUONG-DAN.md"), /^- \*\*Yêu cầu đổi giữa chừng\.\*\*/m);
 });
 
 test("prerequisite changes (0.12): --before, owner check, overlap, wait lines; no 0.10 coupling/reconcile left", () => {
@@ -182,10 +183,10 @@ test("prerequisite changes (0.12): --before, owner check, overlap, wait lines; n
   assert.match(read("shared/conventions.md"), /Edit another change's files to carry this change's impact/);
   assert.match(read("shared/conventions.md"), /Out of scope for <change>/);
   assert.match(read("shared/spec-format.md"), /\| before: <change>/);
-  assert.match(read("README.md"), /^### 4d\. Hai change chạy cùng lúc: change tiên quyết/m);
-  assert.match(read("HUONG-DAN.md"), /^## 5b\. Hai change cùng lúc/m);
+  assert.match(read("CHANGELOG.md"), /^### 4d\. Hai change chạy cùng lúc: change tiên quyết/m);
+  for (const f of ["GUIDE.md", "HUONG-DAN.md"]) assert.match(read(f), /`\/hitl:go <[^>]+> --before feat-csv-export`/, f);
   const files = ["skills/plan/SKILL.md", "skills/design/SKILL.md", "skills/archive/SKILL.md", "skills/approve/SKILL.md", "skills/flow/SKILL.md",
-    "skills/flow/references/help.md", "skills/go/SKILL.md", "shared/conventions.md", "shared/spec-format.md", "agents/spec-scout.md", "agents/spec-reviewer.md", "HUONG-DAN.md"];
+    "skills/flow/references/help.md", "skills/go/SKILL.md", "shared/conventions.md", "shared/spec-format.md", "agents/spec-scout.md", "agents/spec-reviewer.md", "HUONG-DAN.md", "GUIDE.md", "CONCEPTS.md"];
   for (const f of files) assert.doesNotMatch(read(f), /hitl-index (coupling|reconcile)|RECONCILE_PENDING|skip RC-|reconcile <other>|\| after: |relates: feat/, f);
 });
 
@@ -231,9 +232,10 @@ test("go (0.11): one entry for new work, router agent, trigger split, docs rows"
   const help = read("skills/flow/references/help.md");
   assert.match(help, /^\| `\/hitl:go <description> \[--plan\\\|--quick\\\|--tdd\]( \[--before <id>\])?` \|/m);
   assert.match(help, /^\/hitl:setup → \/hitl:overview → \/hitl:go <description>/m);
-  assert.match(read("README.md"), /^\| `\/hitl:go <mô tả> \[--plan\\\|--quick\\\|--tdd\]` \|/m);
-  assert.match(read("README.md"), /^### Nâng cấp từ 0\.10/m);
-  assert.match(read("HUONG-DAN.md"), /^## 1a\. Việc mới: bắt đầu bằng `\/hitl:go`/m);
+  assert.match(read("CHANGELOG.md"), /^\| `\/hitl:go <mô tả> \[--plan\\\|--quick\\\|--tdd\]` \|/m);
+  assert.match(read("CHANGELOG.md"), /^### Nâng cấp từ 0\.10/m);
+  assert.match(read("GUIDE.md"), /^## 3\. Describe new work\n\n6\. `\/hitl:go /m);
+  assert.match(read("HUONG-DAN.md"), /^## 3\. Mô tả việc mới\n\n6\. `\/hitl:go /m);
   assert.match(JSON.parse(read(".claude-plugin/plugin.json")).version, /^0\.(1[1-9]|[2-9]\d)\.\d+$/, "version ≥ 0.11");
   const trig = JSON.parse(read("evals/trigger.json")).cases;
   const want = (id) => trig.find((c) => c.id === id)?.expect;
@@ -256,8 +258,7 @@ test("0.13: /hitl:migrate skill gates the id migration; docs use change-key ids"
   assert.match(read("skills/plan/SKILL.md"), /hitl-index spec key <id>`/);
   assert.match(read("shared/templates/proposal.md"), /\| key: \{KEY\}/);
   assert.doesNotMatch(read("shared/templates/spec.md"), /\| key:/, "capability keys left the living spec meta");
-  assert.match(read("README.md"), /^### Nâng cấp từ 0\.12/m);
-  assert.match(read("HUONG-DAN.md"), /^## 1b\. Nâng cấp từ 0\.12/m);
+  assert.match(read("CHANGELOG.md"), /^### Nâng cấp từ 0\.12/m);
   // no pre-0.13 task/decision ids in skill and shared examples (the migrate skill and legacy notes name them on purpose)
   const files = [...skills.filter((d) => !VENDORED.has(d) && d !== "migrate" && d !== "tdd").map((d) => `skills/${d}/SKILL.md`),
     ...fs.readdirSync(path.join(ROOT, "shared/templates")).filter((f) => f.endsWith(".md")).map((f) => `shared/templates/${f}`)];
@@ -305,11 +306,9 @@ test("0.13.1: /hitl:overlap — read-only skill, one cluster judge, witness gate
   assert.match(read("skills/design/SKILL.md"), /`_Parent:_ <P> — shared: <the new contract\/file refs>`/);
   // docs
   assert.match(read("skills/flow/references/help.md"), /^\| `\/hitl:overlap <id> \[<id> …\]` \|/m);
-  assert.match(read("README.md"), /^\| `\/hitl:overlap <change-id> \[<change khác> …\]` · `--with B,C` \|/m);
-  assert.match(read("README.md"), /^### Nâng cấp từ 0\.13\.0/m);
-  assert.doesNotMatch(read("README.md"), /B không tạo với `--before`/);
-  assert.match(read("HUONG-DAN.md"), /^\/hitl:overlap feat-fee feat-waive feat-report/m);
-  assert.doesNotMatch(read("HUONG-DAN.md"), /Chồng lấn tình cờ/);
+  assert.match(read("CHANGELOG.md"), /^\| `\/hitl:overlap <change-id> \[<change khác> …\]` · `--with B,C` \|/m);
+  assert.match(read("CHANGELOG.md"), /^### Nâng cấp từ 0\.13\.0/m);
+  assert.doesNotMatch(read("CHANGELOG.md"), /B không tạo với `--before`/);
   assert.match(JSON.parse(read(".claude-plugin/plugin.json")).version, /^0\.13\.[1-9]\d*$|^0\.(1[4-9]|[2-9]\d)\.\d+$/, "version ≥ 0.13.1");
 });
 
@@ -326,8 +325,7 @@ test("0.13.2: a key per quick file — tasks quick mode, migrate, id docs, upgra
   assert.match(read("shared/conventions-spec.md"), /QUICK_KEY_TAKEN/);
   assert.match(read("shared/templates/tasks.md"), /next-id --quick \{slug\}/);
   assert.match(read("skills/flow/references/help.md"), /a quick file has its own key/);
-  assert.match(read("README.md"), /^### Nâng cấp từ 0\.13\.1/m);
-  assert.match(read("HUONG-DAN.md"), /Từ 0\.13\.2, task quick cũ dạng `QT-T7`/);
+  assert.match(read("CHANGELOG.md"), /^### Nâng cấp từ 0\.13\.1/m);
   assert.match(JSON.parse(read(".claude-plugin/plugin.json")).version, /^0\.13\.[2-9]$|^0\.(1[4-9]|[2-9]\d)\.\d+$/, "version ≥ 0.13.2");
 });
 
@@ -351,13 +349,13 @@ test("0.14: plan and design interview in a brief file; no chat rounds, no design
   assert.match(design, /\*\*Every question carries `_Rec:_`\*\*/);
   assert.match(design, /Design brief ready: \.hitl\/changes\/<id>\/design-brief\.md/);
   assert.match(design, /### Approve the design\? \(Y\/n\)/);
-  for (const f of ["skills/design/SKILL.md", "skills/flow/references/help.md", "README.md", "HUONG-DAN.md", "skills/implement/SKILL.md", "evals/scenarios.json", "evals/README.md", "evals/judge.mjs"])
+  for (const f of ["skills/design/SKILL.md", "skills/flow/references/help.md", "CHANGELOG.md", "README.md", "GUIDE.md", "HUONG-DAN.md", "CONCEPTS.md", "skills/implement/SKILL.md", "evals/scenarios.json", "evals/README.md", "evals/judge.mjs"])
     assert.doesNotMatch(read(f).replace(/^### Nâng cấp từ 0\.13\.2[\s\S]*?(?=^### )/m, ""), /design[^\n|]*--auto|--auto[^\n|]*design/, `${f} still offers /hitl:design --auto`);
   assert.doesNotMatch(frontmatter(design)["argument-hint"], /--auto/);
   assert.match(read("skills/flow/SKILL.md"), /_Brief:_ <id> — <kind> brief round <round>: <unanswered> unanswered/);
   assert.match(read("skills/flow/references/help.md"), /\*\*Brief files\*\* \(0\.14\)/);
-  assert.match(read("README.md"), /^### Nâng cấp từ 0\.13\.2/m);
-  assert.match(read("README.md"), /\*\*`\/hitl:design --auto` bị bỏ\*\*/);
+  assert.match(read("CHANGELOG.md"), /^### Nâng cấp từ 0\.13\.2/m);
+  assert.match(read("CHANGELOG.md"), /\*\*`\/hitl:design --auto` bị bỏ\*\*/);
   // per-round Notes block: templates, overlay rule, both skills; Description is the initial description only
   const NOTES = "### Notes — anything the questions missed, or a change to an earlier answer";
   for (const f of ["shared/templates/plan-brief.md", "shared/templates/design-brief.md", "shared/interview.md", "skills/plan/SKILL.md", "skills/design/SKILL.md"])
@@ -365,7 +363,8 @@ test("0.14: plan and design interview in a brief file; no chat rounds, no design
   assert.match(iv, /Only an unmarked, non-empty Notes block is processed/);
   assert.match(iv, /`sửa Q5: …`/);
   for (const f of ["skills/plan/SKILL.md", "skills/design/SKILL.md"]) assert.doesNotMatch(read(f), /count as answers for the round|append it to `## Description`/, `${f}: new information goes into Notes`);
-  assert.match(read("HUONG-DAN.md"), /khối \*\*Notes\*\*/);
+  assert.match(read("GUIDE.md"), /in the round's Notes block/);
+  assert.match(read("HUONG-DAN.md"), /vào khối Notes của vòng/);
   assert.match(JSON.parse(read(".claude-plugin/plugin.json")).version, /^0\.14\.[0-9]+$|^0\.(1[5-9]|[2-9]\d)\.\d+$/, "version ≥ 0.14.0");
 });
 
@@ -374,7 +373,7 @@ test("0.14.1: markdown files hitl writes are prettier-stable (markdownlint style
   assert.match(read("shared/conventions.md"), /a Claude mark \(`→ …`, `_Disc:_`\) never\s+directly under a `>` line/);
   assert.match(read("shared/interview.md"), /\*\*A Claude mark \(`→ …`\) or a `_Disc:_`\s+line never sits directly under a `>` line\*\*/);
   assert.doesNotMatch(read("shared/interview.md"), /a line\s+without `>` right after an answer line continues it/);
-  assert.match(read("README.md"), /^### Nâng cấp từ 0\.14\.0/m);
+  assert.match(read("CHANGELOG.md"), /^### Nâng cấp từ 0\.14\.0/m);
   assert.match(JSON.parse(read(".claude-plugin/plugin.json")).version, /^0\.14\.[1-9]$|^0\.(1[5-9]|[2-9]\d)\.\d+$/, "version ≥ 0.14.1");
 });
 
@@ -387,15 +386,15 @@ const walkRel = (rel) => fs.statSync(path.join(ROOT, rel)).isDirectory()
 const VENDORED_TEXT = /^skills\/(grilling\/SKILL\.md|security-audit\/|tdd\/(tests|mocking)\.md)/;
 const COMPAT = new Set(["scripts/lib/brief.mjs", "scripts/lib/specmd.mjs", "scripts/lib/changes.mjs", "skills/grilling/UPSTREAM.md"]);
 
-test("0.15.0: no emoji outside ✅ ❌ ⚠️ in skills, shared, agents, scripts, hooks, templates, help, README, HUONG-DAN", () => {
+test("0.15.0: no emoji outside ✅ ❌ ⚠️ in skills, shared, agents, scripts, hooks, templates, help, README, GUIDE, HUONG-DAN, CONCEPTS, CHANGELOG", () => {
   const files = ["skills", "shared", "agents", "scripts", "hooks", "evals/fixtures/briefs"].flatMap(walkRel)
-    .filter((f) => /\.(md|mjs|js|json|sh)$/.test(f) && !VENDORED_TEXT.test(f) && !COMPAT.has(f)).concat("HUONG-DAN.md", "NOTICE.md");
+    .filter((f) => /\.(md|mjs|js|json|sh)$/.test(f) && !VENDORED_TEXT.test(f) && !COMPAT.has(f)).concat("README.md", "GUIDE.md", "HUONG-DAN.md", "CONCEPTS.md", "NOTICE.md");
   const bad = [];
   for (const f of files) read(f).split("\n").forEach((l, i) => { if (EMOJI.test(l.replace(KEPT, ""))) bad.push(`${f}:${i + 1}: ${l.trim().slice(0, 80)}`); });
-  // README: only the 0.15.0 upgrade note names the old icons
-  const readme = read("README.md");
+  // CHANGELOG: only the 0.15.0 upgrade note names the old icons
+  const readme = read("CHANGELOG.md");
   const note = readme.slice(readme.indexOf("### Nâng cấp từ 0.14.1"), readme.indexOf("### Nâng cấp từ 0.14.0"));
-  readme.replace(note, "").split("\n").forEach((l, i) => { if (EMOJI.test(l.replace(KEPT, ""))) bad.push(`README.md:${i + 1}: ${l.trim().slice(0, 80)}`); });
+  readme.replace(note, "").split("\n").forEach((l, i) => { if (EMOJI.test(l.replace(KEPT, ""))) bad.push(`CHANGELOG.md:${i + 1}: ${l.trim().slice(0, 80)}`); });
   assert.deepEqual(bad, []);
 });
 
@@ -407,7 +406,7 @@ test("0.15.0: label legend in help, pointer in conventions, upgrade note; brief 
     "_Blocks:_", "_Unblocked:_", "_Parent:_", "_Overlap?_", "_Delta:_", "_Impact:_", "_Reopen_", "_Yours:_", "_Fast_", "_Route:_",
     "_Brief:_", "_Summary:_", "_Skip:_"]) assert.ok(help.includes(`| \`${l}\` |`), `legend lacks ${l}`);
   assert.match(read("shared/conventions.md"), /skills\/flow\/references\/help\.md` § Labels/);
-  assert.match(read("README.md"), /^### Nâng cấp từ 0\.14\.1/m);
+  assert.match(read("CHANGELOG.md"), /^### Nâng cấp từ 0\.14\.1/m);
   for (const f of ["skills/go/SKILL.md", "skills/flow/SKILL.md"]) {
     assert.match(read(f), /Status summary \(injected\):/, f);
     assert.doesNotMatch(read(f), /Brief status/, f);
@@ -446,10 +445,10 @@ test("0.16.0: test policy in the docs (decisions, Q5, names without ids, @catche
   assert.match(wr, /## Routes \(one rule: try them in this order; the first whose conditions all hold wins\)/);
   assert.doesNotMatch(wr, /Ties go to the safer, heavier route: plan over quick over tdd/, "the old contradictory tie rule is gone");
   assert.doesNotMatch(read("skills/flow/references/help.md"), /Ties go to the heavier route/);
-  const readme = read("README.md");
+  const readme = read("CHANGELOG.md");
   assert.match(readme, /^### Nâng cấp từ 0\.15\.0/m);
   const note = readme.slice(readme.indexOf("### Nâng cấp từ 0.15.0"), readme.indexOf("### Nâng cấp từ 0.14.1"));
-  for (const w of ["không phải TDD của Kent Beck", "/hitl:tdd", "lỗi nó bắt", "tests audit", "mutationRequired", "@kind regression"]) assert.ok(note.includes(w), `README 0.16 note: ${w}`);
+  for (const w of ["không phải TDD của Kent Beck", "/hitl:tdd", "lỗi nó bắt", "tests audit", "mutationRequired", "@kind regression"]) assert.ok(note.includes(w), `CHANGELOG 0.16 note: ${w}`);
   assert.match(JSON.parse(read(".claude-plugin/plugin.json")).version, /^0\.(1[6-9]|[2-9]\d)\.\d+$/, "version ≥ 0.16.0");
 });
 
@@ -471,12 +470,12 @@ test("0.21.0: tasks brief in the docs (no chat gate, template, CLI approval, TAS
   assert.doesNotMatch(read("shared/interview.md"), /\| `\[Q\]` \| tasks brief/);
   assert.match(read("shared/amend-spec.md"), /`hitl-index tasks baseline <id>`/);
   assert.match(read("skills/flow/references/help.md"), /^\| `\/hitl:tasks` \|.*\| brief file `tasks-brief\.md`, each round \(approve: its own Y\) \|$/m);
-  const readme = read("README.md");
+  const readme = read("CHANGELOG.md");
   assert.match(readme, /^### Nâng cấp từ 0\.20\.0/m);
   const note = readme.slice(readme.indexOf("### Nâng cấp từ 0.20.0"), readme.indexOf("### Nâng cấp từ 0.19.0"));
-  for (const w of ["TASKS_NOT_APPROVED", "hitl-index tasks approve", "TEST_OVERRIDE_UNRECORDED", "QUICK_SLUG_RESERVED", "Có cần migrate không"]) assert.ok(note.includes(w), `README 0.21 note: ${w}`);
+  for (const w of ["TASKS_NOT_APPROVED", "hitl-index tasks approve", "TEST_OVERRIDE_UNRECORDED", "QUICK_SLUG_RESERVED", "Có cần migrate không"]) assert.ok(note.includes(w), `CHANGELOG 0.21 note: ${w}`);
   assert.match(readme, /^\| `\/hitl:tasks \[change-id \[update …\]\\\|QKEY\\\|quick …\]` \|.*brief file, mỗi vòng/m);
-  assert.match(read("HUONG-DAN.md"), /^### Duyệt task trong file brief \(0\.21\)$/m);
+  for (const f of ["GUIDE.md", "HUONG-DAN.md"]) assert.match(read(f), /`Y` dưới `## Approve\? \(needs its own Y\)`|`Y` under `## Approve\? \(needs its own Y\)`/, f);
   assert.match(JSON.parse(read(".claude-plugin/plugin.json")).version, /^0\.(2[1-9]|[3-9]\d)\.\d+$/, "version ≥ 0.21.0");
 });
 
@@ -488,11 +487,10 @@ test("0.21.1: tasks brief list (no Q1–Q4, [C], accept-all, n/a, table view), c
   }
   for (const w of ["## Tasks (N) — in build order", "## Needs your eye", "## Approve? (needs its own Y)", "Cheap late edits", "TASKS_RISK_LOWERED"]) assert.ok(tk.includes(w), `tasks/SKILL.md: ${w}`);
   for (const w of ["## Needs your eye", "## Notes — change risk, order, prio, add/drop/merge tasks", "## Approve? (needs its own Y)", "Override:"]) assert.ok(tpl.includes(w), `template: ${w}`);
-  assert.match(read("HUONG-DAN.md"), /\*\*Sửa muộn rẻ\*\*/);
-  const readme = read("README.md");
+  const readme = read("CHANGELOG.md");
   assert.match(readme, /^### Nâng cấp từ 0\.21\.0/m);
   const note = readme.slice(readme.indexOf("### Nâng cấp từ 0.21.0"), readme.indexOf("### Nâng cấp từ 0.20.0"));
-  for (const w of ["## Tasks (N) — in build order", "Sửa muộn rẻ", "TASKS_RISK_LOWERED", "Brief 0.21.0 đang mở"]) assert.ok(note.includes(w), `README 0.21.1 note: ${w}`);
+  for (const w of ["## Tasks (N) — in build order", "Sửa muộn rẻ", "TASKS_RISK_LOWERED", "Brief 0.21.0 đang mở"]) assert.ok(note.includes(w), `CHANGELOG 0.21.1 note: ${w}`);
   assert.match(read("skills/flow/references/help.md"), /a short list since 0\.21\.1/);
   assert.match(JSON.parse(read(".claude-plugin/plugin.json")).version, /^0\.(21\.[1-9]|2[2-9]\.\d+|[3-9]\d\.\d+)$/, "version ≥ 0.21.1");
 });
@@ -505,10 +503,9 @@ test("0.21.2: tasks brief table in the docs, upgrade note, version", () => {
     const t = read(f);
     assert.match(t, /\btable\b/, `${f}: the table`); assert.doesNotMatch(t, /two\s+lines (?:per task|each)/, `${f}: no two-line list`);
   }
-  assert.match(read("HUONG-DAN.md"), /^ {4}\| #  +\| Task +\| Title /m, "HUONG-DAN sample table");
-  const readme = read("README.md");
+  const readme = read("CHANGELOG.md");
   const note = readme.slice(readme.indexOf("### Nâng cấp từ 0.21.1"), readme.indexOf("### Nâng cấp từ 0.21.0"));
-  assert.ok(note.length > 30 && /Risk → lane/.test(note) && /migrate/.test(note), "README 0.21.2 note");
+  assert.ok(note.length > 30 && /Risk → lane/.test(note) && /migrate/.test(note), "CHANGELOG 0.21.2 note");
   assert.match(JSON.parse(read(".claude-plugin/plugin.json")).version, /^0\.(21\.[2-9]|2[2-9]\.\d+|[3-9]\d\.\d+)$/, "version ≥ 0.21.2");
 });
 
@@ -533,11 +530,10 @@ test("0.25: test support owner in the grammar, skills, agents, templates, upgrad
   assert.match(read("skills/sync/SKILL.md"), /SUPPORT_CHANGED/);
   assert.match(read("skills/flow/references/help.md"), /test support is never implement work/);
   assert.match(read("shared/templates/skeleton-py.md"), /@task PWR-T4 @impl test-author @status skeleton/);
-  assert.match(read("HUONG-DAN.md"), /`@impl test-author` đã xong ở \/hitl:test/);
-  const readme = read("README.md");
+  const readme = read("CHANGELOG.md");
   const note = readme.slice(readme.indexOf("### Nâng cấp từ 0.24.0"), readme.indexOf("### Nâng cấp từ 0.23.0"));
   for (const w of ["@impl test-author", "IMPL_OWNER_FILE", "SUPPORT_CHANGED", "/hitl:approve <T> skeleton <symbols>", "Test đã khoá giữ nguyên", "Có cần migrate không", "**/conftest.py",
-    "tag quyết định chủ, đường dẫn chỉ cảnh báo", "extraTestGlobs", "**/testutil/**"]) assert.ok(note.includes(w), `README 0.25 note: ${w}`);
+    "tag quyết định chủ, đường dẫn chỉ cảnh báo", "extraTestGlobs", "**/testutil/**"]) assert.ok(note.includes(w), `CHANGELOG 0.25 note: ${w}`);
   assert.doesNotMatch(tg, /refuses one\s+outside a test file/, "placement is a warning, not a refusal");
   assert.match(tg, /The tag decides the owner, wherever the symbol lives/);
   assert.match(readme.slice(readme.indexOf("### Cấu hình")), /`extraTestGlobs` \(mặc định `\[\]`\) được nối thêm vào sau/);
@@ -564,10 +560,9 @@ test("0.26: CLI counts for the recorded line, implement gate wording, Stop hook 
   const sc = JSON.parse(read("evals/scenarios.json")).cases;
   assert.equal(sc.find((c) => c.id === "impl-status")?.fixture, "churn-impl");
   assert.ok(sc.find((c) => c.id === "plan-answered").checks.includes("plan_recorded_counts"));
-  const readme = read("README.md");
+  const readme = read("CHANGELOG.md");
   const note = readme.slice(readme.indexOf("### Nâng cấp từ 0.25.0"), readme.indexOf("### Nâng cấp từ 0.24.0"));
-  for (const w of ["_Counts:_", "`tally`", "written, not tested yet", "unreachable", "plan_recorded_counts", "Có cần migrate không:** không"]) assert.ok(note.includes(w), `README 0.26 note: ${w}`);
-  assert.match(read("HUONG-DAN.md"), /không phải Claude tự đếm/);
+  for (const w of ["_Counts:_", "`tally`", "written, not tested yet", "unreachable", "plan_recorded_counts", "Có cần migrate không:** không"]) assert.ok(note.includes(w), `CHANGELOG 0.26 note: ${w}`);
   assert.match(JSON.parse(read(".claude-plugin/plugin.json")).version, /^0\.(2[6-9]|[3-9]\d)\.\d+$/, "version ≥ 0.26.0");
 });
 
@@ -597,4 +592,15 @@ test("0.26 reader review: plan and design run it before the chat lines; the read
   assert.match(pr, /"\(plan Q6\)", "the proposal says"/);
   assert.match(rr, /one `hitl:prose-reader`[\s\S]*per entry of `prompts`[\s\S]*all in one message/);
   assert.match(rr, /`unknown-entity`[\s\S]*first mention only[\s\S]*never from a guess/);
+});
+
+// 0.30.2 — docs split: README.md is a short overview that links the guides, the concepts and the CHANGELOG
+test("0.30.2: README links GUIDE, HUONG-DAN, CONCEPTS and CHANGELOG, and those files exist", () => {
+  const readme = read("README.md");
+  for (const f of ["GUIDE.md", "HUONG-DAN.md", "CONCEPTS.md", "CHANGELOG.md"]) {
+    assert.ok(readme.includes(`](${f})`), `README.md links ${f}`);
+    assert.ok(fs.existsSync(path.join(ROOT, f)), `${f} exists`);
+  }
+  assert.match(read("CHANGELOG.md"), /^### Nâng cấp từ 0\.30\.1/m);
+  assert.match(JSON.parse(read(".claude-plugin/plugin.json")).version, /^0\.(30\.[2-9]|3[1-9]\.\d+|[4-9]\d\.\d+)$/, "version ≥ 0.30.2");
 });

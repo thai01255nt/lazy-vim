@@ -305,7 +305,7 @@ test("in-branch amendments are unaffected: prep → switch → contract, no temp
 
 // ---------------------------------------------------------------- docs and version
 
-test("docs: parallel-change patterns, amend brief questions, task-changes and amend-spec rules, tag-grammar markers, README 0.18 note, version", () => {
+test("docs: parallel-change patterns, amend brief questions, task-changes and amend-spec rules, tag-grammar markers, CHANGELOG 0.18 note, version", () => {
   const pc = read("shared/formats/parallel-change.md");
   for (const w of ["### 2.1 Schema or stored-data change", "### 2.2 API or contract change", "### 2.3 Behaviour behind a feature flag", "### 2.4 Event or message format change",
     "copy of real-shaped data", "the old path is gone", "**Temp**: <name> (<type>) — <what>", "**Removes**:", "deploy: <n>", "AMEND_TEMP_NO_REMOVAL", "AMEND_CONTRACT_SAME_DEPLOY", "Who depends on the old form?"])
@@ -320,9 +320,8 @@ test("docs: parallel-change patterns, amend brief questions, task-changes and am
   for (const w of ["INTENT_HISTORY", "hitl: history-ok", "**Temp**:"]) assert.ok(tg.includes(w), `tag-grammar.md: ${w}`);
   assert.match(read("skills/review/SKILL.md"), /The `history` gate/);
   assert.match(read("skills/tasks/SKILL.md"), /parallel-change\.md/);
-  const readme = read("README.md");
+  const readme = read("CHANGELOG.md");
   const note = readme.slice(readme.indexOf("### Nâng cấp từ 0.17.0"), readme.indexOf("### Nâng cấp từ 0.16.0"));
-  for (const w of ["Reached through calls", "INTENT_HISTORY", "hitl: history-ok", "**Temp**:", "deploy:", "AMEND_TEMP_NO_REMOVAL", "AMEND_CONTRACT_SAME_DEPLOY"]) assert.ok(note.includes(w), `README 0.18 note: ${w}`);
-  assert.match(read("HUONG-DAN.md"), /INTENT_HISTORY/);
+  for (const w of ["Reached through calls", "INTENT_HISTORY", "hitl: history-ok", "**Temp**:", "deploy:", "AMEND_TEMP_NO_REMOVAL", "AMEND_CONTRACT_SAME_DEPLOY"]) assert.ok(note.includes(w), `CHANGELOG 0.18 note: ${w}`);
   assert.match(JSON.parse(read(".claude-plugin/plugin.json")).version, /^0\.(1[8-9]|[2-9]\d)\.\d+$/, "version ≥ 0.18.0");
 });
