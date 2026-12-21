@@ -46,14 +46,15 @@ Full vocabulary: [CONCEPTS.md](CONCEPTS.md).
 
 ## Install
 
-hitl is published in a local marketplace named `thai-hitl` (the folder that holds `.claude-plugin/marketplace.json`).
+hitl is published in a local marketplace named `thai-hitl`. `<marketplace-dir>` below is the folder that holds
+`.claude-plugin/marketplace.json` (the parent folder of `hitl/`) in your clone of the repo.
 
 ```sh
-claude plugin marketplace add ~/.config/nvim/claude
+claude plugin marketplace add <marketplace-dir>
 claude plugin install hitl@thai-hitl
 ```
 
-In a Claude Code session the same commands are `/plugin marketplace add ~/.config/nvim/claude` and
+In a Claude Code session the same commands are `/plugin marketplace add <marketplace-dir>` and
 `/plugin install hitl@thai-hitl`. Changes take effect in a new session or after `/reload-plugins`.
 
 To turn hitl on only in some projects, disable it for your user and enable it per project:
@@ -66,7 +67,7 @@ claude plugin enable hitl@thai-hitl --scope project   # writes .claude/settings.
 ```
 
 Then, once per project: `/hitl:setup` (and `/hitl:overview`). For a one-session trial without installing:
-`claude --plugin-dir ~/.config/nvim/claude/hitl`.
+`claude --plugin-dir <marketplace-dir>/hitl`.
 
 ## Documentation
 

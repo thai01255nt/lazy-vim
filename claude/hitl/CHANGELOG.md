@@ -40,12 +40,12 @@ test trong `/hitl:test`.
 ## 1. Cài đặt
 
 ```sh
-# Thêm marketplace local (thư mục chứa .claude-plugin/marketplace.json)
-claude plugin marketplace add ~/.config/nvim/claude
+# Thêm marketplace local: <marketplace-dir> = thư mục chứa .claude-plugin/marketplace.json (cha của hitl/)
+claude plugin marketplace add <marketplace-dir>
 # Cài plugin (marketplace tên "thai-hitl")
 claude plugin install hitl@thai-hitl
 ```
-Trong session cũng dùng được: `/plugin marketplace add ~/.config/nvim/claude`, `/plugin install hitl@thai-hitl`.
+Trong session cũng dùng được: `/plugin marketplace add <marketplace-dir>`, `/plugin install hitl@thai-hitl`.
 Sửa file của marketplace local → có hiệu lực ở session mới hoặc sau `/reload-plugins`.
 
 ### Chỉ bật hitl cho một số project

@@ -8,7 +8,8 @@ Chỉ bạn gõ được `/hitl:setup`, `/hitl:approve`, `/hitl:implement` và `
 
 ## 1. Cài đặt (một lần cho mỗi máy)
 
-1. `claude plugin marketplace add ~/.config/nvim/claude` — thêm marketplace local `thai-hitl`.
+1. `claude plugin marketplace add <marketplace-dir>` — thêm marketplace local `thai-hitl`. `<marketplace-dir>` là
+   thư mục chứa `.claude-plugin/marketplace.json` (thư mục cha của `hitl/`) trong bản clone repo của bạn.
 2. `claude plugin install hitl@thai-hitl` — cài plugin. Mở session mới; gõ `/hitl:` thấy danh sách lệnh là xong.
 
 ## 2. Chuẩn bị project (một lần cho mỗi project)

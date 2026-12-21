@@ -8,7 +8,8 @@ Only you can type `/hitl:setup`, `/hitl:approve`, `/hitl:implement` and `/hitl:s
 
 ## 1. Install (once per machine)
 
-1. `claude plugin marketplace add ~/.config/nvim/claude` — adds the local marketplace `thai-hitl`.
+1. `claude plugin marketplace add <marketplace-dir>` — adds the local marketplace `thai-hitl`. `<marketplace-dir>` is
+   the folder that holds `.claude-plugin/marketplace.json` (the parent of `hitl/`) in your clone of the repo.
 2. `claude plugin install hitl@thai-hitl` — installs the plugin. Start a new session; typing `/hitl:` lists the commands.
 
 ## 2. Set up a project (once per project)
