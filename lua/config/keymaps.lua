@@ -142,5 +142,10 @@ keymap.set("n", "<leader>gb", function()
   })
 end, { desc = "Git Line History" })
 
+-- Hunks of the current file, staged and unstaged, on the left (under Neo-tree when it is open)
+keymap.set("n", "<leader>ghl", function()
+  require("hunks").toggle()
+end, { desc = "List Hunks" })
+
 -- Translate selection or pasted text (translate-shell)
 require("config.translate")
