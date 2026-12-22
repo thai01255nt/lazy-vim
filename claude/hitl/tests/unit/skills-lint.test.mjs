@@ -411,7 +411,7 @@ test("0.15.0: label legend in help, pointer in conventions, upgrade note; brief 
     assert.match(read(f), /Status summary \(injected\):/, f);
     assert.doesNotMatch(read(f), /Brief status/, f);
   }
-  assert.match(read("skills/tidy/SKILL.md"), /and this prompt:/);
+  assert.match(read("skills/tidy/SKILL.md"), /`subagent_type: hitl:tidier`\) with only: the targets file path/);
   assert.match(read("agents/work-router.md"), /"summary": "/);
   assert.doesNotMatch(read("agents/work-router.md"), /"brief":/);
   assert.match(read("skills/go/SKILL.md"), /--text "<\.summary>"/);

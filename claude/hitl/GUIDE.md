@@ -87,6 +87,13 @@ A low-risk task takes the fast lane:
 
 21. `/hitl:archive feat-csv-export` — Claude shows the merge preview; answer `y`. The spec deltas join the living
     specs in `.hitl/specs/` and the change moves to `.hitl/archive/`.
+22. Optional: tidy the docstrings (commit first; ends at a gate, "revert" undoes it).
+    - `/hitl:tidy feat-csv-export` — removes the hitl tags of the done tasks, nothing else.
+    - `/hitl:tidy feat-csv-export --args --concise` — adds the argument blocks and rewrites the prose to logic only; then
+      `/hitl:approve feat-csv-export intent`. `--non-args` removes argument blocks. `INTENT_ARGS` then warns again for
+      functions with 3 or more parameters, and only a later run with `--args` adds a block back.
+    - Instead of the change: function or class names, `--all` (one change per run), or `--marked` for symbols with a
+      comment such as `# hitl: tidy concise: explain when form is None` above them.
 
 ## When things change
 

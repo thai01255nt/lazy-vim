@@ -76,7 +76,7 @@ test("contract mode: collaborator contracts = @calls callees + symbols named in 
   await updateIndex(root, null, { full: true });
   const c = await buildContext(root, "UserService.createUser", { contract: true });
   const sec = c.markdown.split("\n## Collaborator contracts\n")[1]?.split("\n## ")[0] ?? "";
-  assert.match(sec, /### User — type — src\/repo\/userRepo\.ts\n(signature: .*\n)?A user\./, "named in prose, file imported");
+  assert.match(sec, /### User — type — src\/repo\/userRepo\.ts\n```ts\n\/\*\* A user\. \*\/\nexport interface User \{ id: string; email: string \}\n```/, "named in prose, file imported; a data symbol is shown in full (its members carry their meanings)");
   assert.match(sec, /### UserRepo\.findByEmail — method — src\/repo\/userRepo\.ts\nsignature: findByEmail\(email: string\): User \| undefined\nFinds a user by email\./, "declared callee, full intent");
   assert.doesNotMatch(sec, /settleOnce/, "file neither a target file nor imported");
   assert.doesNotMatch(sec, /UserRepo\.save/, "no intent to show");

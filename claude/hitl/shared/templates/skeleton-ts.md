@@ -4,13 +4,14 @@ Rules: every target symbol gets intent docstring + reserved tags + numbered `TOD
 Data (an enum, an interface, a type alias) is the exception: written complete, see § Data.
 The sentinel text MUST start with `TODO(impl):` (the adapter detects `throw new Error("TODO(impl)…")`).
 Tags go on their own lines, never mixed with `@param/@returns/@throws` (see `../tag-grammar.md`).
+When `@param` lines are needed and what a class docstring holds: `../tag-grammar.md` §2 "Arguments", "Class docstrings".
 Step wording: each numbered step is a short intent label that says WHAT the block does (2-8 words, e.g.
 `1. parse args`, `3. validate billing stream key type`), not pseudo-code that restates the line below it. It stays in
 the code as the `n.` comment after implementation, so write it for a reader of the finished code. Add a short "why"
 only when it is not obvious (`3. validate stream key type (before any write: no rollback)`). Rules, edge cases and
 error behaviour belong in the intent docstring (the test-author's contract), not in the steps. No ids (`<KEY>-T<n>`, `<KEY>-D<n>`, spec
 ids) in steps. Numbered step comments inside classes/enums are deleted after implementation (only function bodies
-keep them).
+keep them); a comment that says what a member means stays.
 
 ## Method / function stub (exact shape)
 
@@ -18,6 +19,7 @@ keep them).
 /**
  * Registers a user; rejects duplicate emails (case-insensitive).
  * @param email - user email, any case
+ * @param password - plain text; only its hash is stored
  * @returns the saved user (without passwordHash)
  * @throws DuplicateEmailError when the email already exists
  * @task PWR-T12 @impl agent @status skeleton @prio 1
@@ -119,7 +121,11 @@ ACs and the spec; no steps, no sentinel. It counts as the task's code, so a task
  * How a customer pays; the value is the stored string.
  * @task PWR-T5 @impl agent @status skeleton @prio 1
  */
-export type PaymentMethod = "card" | "bank_transfer";
+export type PaymentMethod =
+  /** Charged when the order is placed. */
+  | "card"
+  /** The order waits until the money arrives. */
+  | "bank_transfer";
 ```
 
 ## Test stubs (one per `new` test-plan row; no assertions yet)

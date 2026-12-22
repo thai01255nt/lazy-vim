@@ -221,7 +221,10 @@ export async function buildContext(root, target, { contract = false, budget = 12
       const out = ["\n## Collaborator contracts"];
       for (const id of collab) {
         const c = S[id];
-        out.push(`### ${c.name} — ${c.kind} — ${c.file}`, ...(c.signature ? [`signature: ${c.signature}`] : []), c.intent);
+        out.push(`### ${c.name} — ${c.kind} — ${c.file}`);
+        // 0.31: the meaning of a member or field stands beside it, not in the intent: show an enum/type in full
+        if (isData(id) && c.kind !== "const") out.push("```" + fence(c.file.endsWith(".py") ? "py" : "ts"), await source(c), "```");
+        else out.push(...(c.signature ? [`signature: ${c.signature}`] : []), c.intent);
       }
       sections.push({ text: out.join("\n"), drop: "collab" });
     }
@@ -256,7 +259,7 @@ export async function buildContext(root, target, { contract = false, budget = 12
   const testCmd = task ? `hitl-index test --task ${task.id}` : `hitl-index test --symbol ${S[ids[0]].name}`;
   sections.push({ text: ["\n## Rules",
     "- Do not change signatures, docstrings or @tags of locked symbols. Do not edit tests. Follow TODO(impl) steps in order; turn them into \"// n. step\" comments. Leave steps scoped to another task (TODO(impl <KEY>-T<n>)).",
-    "- Reword pseudo-code steps into ≤8-word intent labels without ids; delete numbered step comments inside classes/enums.",
+    "- Reword pseudo-code steps into ≤8-word intent labels without ids; delete numbered step comments inside classes/enums, never a comment or string literal that says what a member means.",
     ...(support.length ? ["- impl: test-author targets are test support: the test-author writes them in /hitl:test and they are locked with the tests; the implementer never edits them."] : []),
     `- Test command: ${testCmd}`].join("\n") });
 

@@ -40,9 +40,27 @@ notest     := optional free text: why the symbol needs no test (code only; bare 
 - Intent = prose lines (JSDoc `*` stripped, trimmed, blank runs collapsed). Intent + `@calls` + `@concurrency` +
   `@notest` (with its reason) are hashed into the locked contract; `@status`, `@prio`, `@impl`, `@task`, `@dec` are not.
 - Intent prose is one current contract for its own symbol: a `modify` rewrites it whole (no sentence per task); an
-  orchestrator names its callee/enum instead of re-explaining it; an enum alone defines each status. Ids (`<KEY>-T<n>`,
+  orchestrator names its callee/enum instead of re-explaining it; an enum alone defines each status (beside its members,
+  "Class docstrings" below). Ids (`<KEY>-T<n>`,
   `<KEY>-T<n>.AC<k>`, `<KEY>-D<n>`, spec and change ids) live only in tags (`@task`, `@dec`, tests' `@ac`), never in prose; drift reports
   `INTENT_TASK_REF` (text in backticks is ignored).
+- **Arguments** (0.31): behaviour stays in prose. A function or method describes its parameters in a block of their own
+  when it has 3 or more (self/cls not counted), or when the name and type of any one do not make its meaning clear (unit,
+  allowed values, what None means, who owns it). The block lists **every** parameter except self/cls, one entry each,
+  without repeating the type; the prose does not repeat what an entry says. The blocks stand after the prose, before
+  the hitl tags.
+  - Python: Google style, `Args:` with one indented `name: meaning` per parameter (`*args:`, `**kwargs:` with their
+    stars). `Returns:` / `Raises:` blocks only when the summary and prose do not already make them clear.
+  - TS/JS: `@param name - meaning`. Lua: the LuaLS rules of `templates/skeleton-lua.md`. Other languages: their own
+    doc-comment form.
+  - **`INTENT_ARGS`** (`scripts/lib/docargs.mjs`): `hitl-index intents` warns, never blocks, about a hitl-tagged Python
+    function with 3+ parameters and no `Args:` block, or whose block omits a parameter or names one that does not exist.
+- **Class docstrings** (0.31): 1-2 sentences on what the class is and is responsible for, plus a rule its whole group of
+  members shares. What one constant, field or enum member means stands beside that member: a comment above it, or in
+  Python a string literal under it. Never number such a comment (`1. …` reads as a dead step). The skeleton approval
+  locks a Python string literal with the class body; a comment is not hashed.
+- **Nothing that goes stale** (0.31): no docstring, of a class or a function, says who calls or reads the symbol, how
+  modules are laid out or import each other, or how many members or parameters there are ("the seven settings").
 - **Intent-only after an amendment**: a docstring or step comment states the current intent only, also on a
   symbol an amendment changed. No history words: "previously", "now returns", "no longer sends", "changed from … to",
   "used to", "old behaviour", "trước đây", "bây giờ trả về", "không còn gửi" (the canonical list; a verb follows
@@ -62,6 +80,17 @@ notest     := optional free text: why the symbol needs no test (code only; bare 
   docstring; inside a line, or in a step comment, for that line only. Use it only when the compatibility is the current
   contract (e.g. "Accepts the v1 payload for clients that have not moved yet"). It is plain prose (in the intent hash),
   not a tag.
+- **Tidy marker** (0.31) `hitl: tidy [modes] [: instruction]`: asks `/hitl:tidy --marked` to tidy one symbol.
+  - Where: a line comment on its own line directly above the function or class, above its decorators, no blank line
+    between. Python `# hitl: tidy`, TS/JS `// hitl: tidy`, Lua `-- hitl: tidy`; other languages with their line comment.
+    Case does not matter. Text inside a string or docstring is no marker. A marker is in no hash.
+  - Modes: `args`, `non-args`, `concise`, `clean-tags` (meaning: `/hitl:tidy`), separated by spaces or commas. They win
+    over the modes of the command. Without any, the command's modes count, else `clean-tags`. An unknown word is reported
+    and the symbol is left alone.
+  - Instruction: your wish for the wording, for `args` and `concise` only: `# hitl: tidy args concise: explain when form
+    is None`. It never permits a change of code, signature, tags or tests.
+  - The marker is deleted once its symbol is tidied; a skipped symbol keeps it, with the reason. Pre-commit warns
+    (`TIDY_MARKER`), never blocks, about markers left in staged files.
 - **Temporary code**: a symbol an amend task adds only so the old and the new form live side by side (a dual
   write, a compatibility shim) is named in its task's `**Temp**: <name> (<type>) — <what>` line in tasks.md
   (`shared/formats/parallel-change.md`), never in a tag; its docstring states what it does now ("Writes the expiry in
@@ -106,7 +135,7 @@ notest     := optional free text: why the symbol needs no test (code only; bare 
   later task changes the symbol. `@status` shows the lowest; `hitl-index status <T>` shows T's.
   A plain `TODO(impl): n. …` line belongs to every not-done task in `@task`; `TODO(impl PWR-T3): n. …` to PWR-T3 only.
 - `hitl-index strip <T|change>` removes the unhashed tags (`@task @impl @status @prio @dec @risk`) from done tasks' code
-  docs; membership then comes from the task's `### Symbols` rows. Re-approving such a symbol needs its `@task` back.
+  docs (also `/hitl:tidy --clean-tags`, its default mode); membership then comes from the task's `### Symbols` rows. Re-approving such a symbol needs its `@task` back.
 - `@dec` is a list tag (items `<KEY>-D<n>`; anything else → `BAD_TAG`). Optional, code symbols only (ignored on tests), typically
   0–3 per task. Adding/removing it never changes the intent hash and never needs re-approval. It resolves via the
   symbol's `@task` → the task's change (`← Change: <id>`) → that change's `design.md` `## Decisions` row (legacy v0.5
@@ -138,6 +167,7 @@ TS function stub:
 /**
  * Registers a user; rejects duplicate emails (case-insensitive).
  * @param email - user email, any case
+ * @param password - plain text; only its hash is stored
  * @returns the saved user (without passwordHash)
  * @throws DuplicateEmailError when the email already exists
  * @task PWR-T12 @impl agent @status skeleton @prio 1

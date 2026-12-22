@@ -38,7 +38,7 @@ export function toIndexSymbols(res, lang) {
       name = `${name}~${n}`;
     } else seen.set(name, 1);
     const id = `${res.path}#${name}`;
-    const { prose, tags, errors } = parseDoc(s.doc);
+    const { prose, hashProse, tags, errors } = parseDoc(s.doc);
     for (const e of errors) warnings.push({ code: "BAD_TAG", file: res.path, symbol: id, message: e.message });
     const lines = (s.commentLines || []).map((c) => c.text);
     // `TODO(impl): n. step` (plain) or `TODO(impl PWR-T3): n. step` (scoped to one task); todos keep the step text only
@@ -60,7 +60,7 @@ export function toIndexSymbols(res, lang) {
       span: s.span, docSpan: s.docSpan || null, bodySpan: s.bodySpan || null,
       bodyLines: strip(s.bodyText || "").split("\n").filter((l) => l.trim()).length,
       sigHash: h(norm(s.sigText)), bodyHash: h(body),
-      intentHash: h(normalize(prose) + "\n" + canonicalIntentTags(tags)), todoHash: h(todos.join("\n")),
+      intentHash: h(normalize(hashProse) + "\n" + canonicalIntentTags(tags)), todoHash: h(todos.join("\n")),
       test: s.test ? { titlePath: s.test.titlePath, mode: s.test.mode, coversResolved: [] } : null,
       // 0.29: a class/type/constant whose body still has a `TODO(impl)` line (e.g. `# TODO(impl): define audit
       // fields`) is unfinished data: implement work, not locked by the skeleton approval. Not hashed.

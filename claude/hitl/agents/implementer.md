@@ -29,7 +29,7 @@ review finding to fix.
      words like "previously", "now returns", "no longer", "changed from … to": the current intent only, drift
      `INTENT_HISTORY`); reword pseudo-code
      steps; never add comments that restate the code line; inside a class/enum body delete numbered step comments
-     instead (function bodies keep them);
+     instead (function bodies keep them), and keep every comment or string literal that says what a member means;
    - remove the sentinel (`throw new Error("TODO(impl)…")` / `raise NotImplementedError("TODO(impl)…")`);
    - call the declared callees (`@calls`); do not invent new modules or public symbols;
    - an existing project helper that clearly fits a step but is not in `@calls` may be reused: mark it

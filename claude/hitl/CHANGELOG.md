@@ -94,6 +94,60 @@ Khi plugin bật, `bin/hitl-index` nằm trên PATH của Bash tool. Ngoài Clau
 
 Bắt đầu trong một project: `/hitl:setup` (tạo `.hitl/`, dò lệnh test/lint/typecheck, index lần đầu).
 
+### Nâng cấp từ 0.30.2
+
+0.31.0: **Docstring: tham số theo Google style, nghĩa của từng thành viên đặt cạnh thành viên đó.** Trước đây
+skeleton chỉ yêu cầu "params/returns/throws (prose lines)": có tham số không được mô tả, có tham số mô tả mà không nêu
+tên, và docstring của class kể luôn từng hằng số, ai gọi class, module nào import module nào.
+- **Quy tắc** (một chỗ duy nhất: `shared/tag-grammar.md` §2 "Arguments", "Class docstrings", "Nothing that goes stale";
+  `/hitl:skeleton`, `/hitl:tidy` và các template chỉ trỏ về đó):
+  - Hàm Python có từ 3 tham số (không tính self/cls), hoặc có tham số mà tên và kiểu chưa nói rõ nghĩa → khối `Args:`,
+    mỗi tham số một dòng `tên: nghĩa`, đủ mọi tham số, không lặp lại kiểu; `Returns:` / `Raises:` chỉ khi phần văn
+    xuôi chưa rõ. TS/JS: `@param tên - nghĩa`. Lua giữ quy tắc LuaLS.
+  - Docstring của class: 1-2 câu về class. Nghĩa của hằng số, field, enum member đặt cạnh nó (comment phía trên, hoặc
+    trong Python là chuỗi ngay bên dưới).
+  - Không docstring nào nói ai gọi nó, bố cục module, hay số lượng thành viên/tham số.
+- **`INTENT_ARGS`** (`scripts/lib/docargs.mjs`): `hitl-index intents` (trường `args`) cảnh báo hàm Python có tag hitl mà
+  thiếu khối `Args:` khi có từ 3 tham số, hoặc khối `Args:` bỏ sót tham số hay nêu tên không tồn tại. Chỉ là cảnh báo,
+  không chặn, không phải drift. `/hitl:skeleton` sửa trước khi dừng ở gate; `/hitl:tidy <change-id> --args` sửa cho
+  change đã xong.
+- **Parser** (`tags.mjs`): intent giữ thụt dòng và dấu `*` của `*args` / `**kwargs` trong các khối này (trước đây bị
+  xoá). Intent hash vẫn tính trên dạng cũ (`hashProse`), nên không hash nào đổi. RESTATES bỏ qua các khối này, như đã bỏ
+  qua dòng `@param`.
+- **`/hitl:tidy` có chế độ (mode) và thêm loại đích.** **Đổi hành vi:** `/hitl:tidy <change-id>` không kèm mode giờ **chỉ xoá
+  tag của task đã done** (như `hitl-index strip`), không cần LLM hay duyệt lại. Việc viết lại docstring như trước là
+  `/hitl:tidy <change-id> --args --concise`, và tidy không còn sửa step comment (chỉ in số lượng `hitl-index intents` thấy).
+  - Mode, ghép được với nhau (trừ `--args` với `--non-args`): `--args` thêm khối tham số và chuyển mô tả tham số từ văn xuôi
+    vào đó; `--non-args` xoá khối tham số, giữ nguyên văn xuôi (Python `Args:`, `@param` của TS/Java/Kotlin/Scala/Groovy;
+    chỗ `@param` mang kiểu như Lua, JSDoc `{…}` thì bỏ qua kèm lý do); `--concise` viết lại văn xuôi chỉ còn logic,
+    khối tham số có sẵn giữ nguyên từng byte, mô tả tham số bị mất được liệt kê ở gate; `--clean-tags` là mặc định.
+    `--non-args` và `--clean-tags` do CLI làm, không gọi agent. Sau `--non-args`, `INTENT_ARGS` lại cảnh báo với hàm có từ 3
+    tham số; chỉ lần chạy có `--args` mới thêm lại khối.
+  - Đích, mỗi lần một loại: `<change-id>` (cả change đã archive), tên symbol (cả hàm không có tag; tên trùng thì liệt kê
+    `file#name`), `--marked`, `--all` (mỗi lần một change, có gate; lần sau tự tính lại từ code và lock; `--skip <change-id>`).
+  - Marker `# hitl: tidy [mode] [: yêu cầu]` ngay trên hàm/class (`shared/tag-grammar.md` §2 "Tidy marker"), ví dụ
+    `# hitl: tidy args concise: explain when form is None`. Xong thì marker bị xoá. Pre-commit cảnh báo `TIDY_MARKER`,
+    không chặn.
+  - An toàn: agent mới `hitl:tidier` chỉ có Read, Grep, Glob, Edit. Hook PreToolUse từ chối mọi edit của nó ngoài văn xuôi
+    và khối tham số trong docstring của đích (code, chữ ký, tag, comment, symbol khác, file khác), và từ chối cả khi không
+    kiểm tra được. `hitl-index tidy verify` so lại toàn bộ working tree bằng cùng hàm so sánh; sai thì trả file về như
+    trước, kể cả marker. `hitl-index tidy revert` hoàn tác cả lần chạy.
+  - CLI mới: `hitl-index tidy start | verify | reopen | revert` (`--json`, `start --dry-run`).
+  - Eval: fixture `tidy` / `tidy-marked`, các case `tidy-*`. NEW: `tidy-change` 2/2, `tidy-marked` 2/2, `tidy-named` 1/1,
+    `tidy-default` 1/1. BASE 0.30.2 (1 lần, `/hitl:tidy <change-id>`): không thêm `Args:`, mô tả tham số vẫn ở văn xuôi.
+- **`/hitl:tidy` không chuyển nghĩa của thành viên vào thân class**: thân class đã khoá và chuỗi dưới một thành viên
+  nằm trong body hash (sửa nó là `DATA_CHANGED`; comment thì không). Tidy chỉ liệt kê ở gate để bạn tự chuyển.
+- **Contract pack**: mục "Collaborator contracts" in đầy đủ enum/type thay vì chỉ docstring, để test-author vẫn thấy
+  nghĩa của từng thành viên.
+- **Eval**: fixture `args`, case `args-skeleton` (`evals/docstrings.py` đọc docstring bằng `ast`, độc lập với parser của
+  plugin). A/B: (BASE 0.30.2, 3 lần mỗi bên) `args_block` và `args_members` BASE 0/3, NEW 3/3;
+  `args_class_scope` 3/3 cả hai, nên eval này chưa cho thấy khác biệt về phần "ai gọi, bố cục, số lượng". Hồi quy (2 lần
+  mỗi bên): `skeleton-lua` 2/2 cả hai; `data-skeleton`, `notest-skeleton` đạt mọi check trừ `no_plugin_dig`. Check này
+  trượt ở cả hai bên (BASE 7/7, NEW 4/7) vì nó tính cả `cd <plugin>` hay `B=<plugin>` trước khi đọc file prompt.
+
+**Có cần migrate không:** không. Docstring đã khoá vẫn hợp lệ; muốn đổi change đã xong sang dạng mới thì chạy
+`/hitl:tidy <change-id> --args --concise`.
+
 ### Nâng cấp từ 0.30.1
 
 0.30.2: **Tài liệu sắp xếp lại, không đổi hành vi.** `README.md` cũ (cài đặt, ghi chú nâng cấp, tài liệu tra cứu) chuyển
@@ -1018,11 +1072,11 @@ một dòng `⚠️ HITL: legacy dir .claude/custom/ — run hitl-index migrate`
                               ▼
                    /hitl:approve T done  (high)  ·  auto done (low, verdict PASS)
                               ▼
-                   (tuỳ chọn) /hitl:tidy <change-id> [gate] → /hitl:approve <change-id> intent
+                   (tuỳ chọn) /hitl:tidy <change-id> --args --concise [gate] → /hitl:approve <change-id> intent
                               ▼
                    /hitl:archive <change-id> [gate]  (delta → living spec .hitl/specs/, change → .hitl/archive/)
                               ▼  (tuỳ chọn)
-                   hitl-index strip <change-id>
+                   /hitl:tidy <change-id>  (xoá tag của task đã done)
 
  Build rồi review   ─► /hitl:implement --feature <change-id> [--lane fast]  (một report gộp ở cuối)
  Sửa code ngoài Claude ─► /hitl:sync  (drift + trace report, re-approve / revert / defer / accept + amend spec)
@@ -1108,7 +1162,7 @@ task đã duyệt hàm (`tasks`), file lock cũ vẫn dùng được, không c�
 | `/hitl:design <change-id> [amend [N-k]]` | HOW: `design.md` (`<KEY>-D<n>`, component mức module, test strategy, risks) + `data-model.md`, `contracts/` khi cần; phỏng vấn trong `design-brief.md` (`Y` ở dòng Accept all = nhận cả vòng, trừ câu `(needs its own Y)`); `amend` như plan | file brief, mỗi vòng (amend: cổng chat khi chỉ đổi câu chữ) | bạn / Claude |
 | `/hitl:tasks [change-id [update …]\|QKEY\|quick …]` | Chia task dọc (vertical slice), prio P0–P3, risk + lý do, AC Given/When/Then gắn scenario `(PWR-R1.S1)`, Why trích `<KEY>-D<n>`, symbol đích, test plan → `changes/<id>/tasks.md`; kiểm tra bằng `hitl-index trace`. `tasks.md` đã có → luôn update theo trạng thái task (`shared/task-changes.md`; không còn overwrite). Duyệt trong file brief `tasks-brief.md`, một danh sách task theo thứ tự làm (0.21.1; quick: `quick-<slug>-brief.md`, chạy tiếp bằng `/hitl:tasks <QKEY>`); sau duyệt, prio/thứ tự/`blocked-by` đổi không cần vòng mới | brief file, mỗi vòng (duyệt: `Y` riêng; chỉ `hitl-index tasks approve` đặt `approved`) | bạn / Claude |
 | `/hitl:archive <change-id>` | Xem trước rồi merge delta vào living spec `.hitl/specs/`, chuyển change sang `.hitl/archive/` | diff / conflict | bạn / Claude |
-| `/hitl:tidy <change-id>` | Change đã done: `hitl-index intents` → một subagent viết lại **chỉ** docstring intent + step comment (bỏ id khỏi prose, nêu tên callee/enum thay vì kể lại, bỏ step pseudo-code / step chết trong class); kiểm tra bằng drift + `approve --dry-run` (chỉ `INTENT_CHANGED` được đổi, không thì revert). Chạy trước `hitl-index strip` | diff intent → `/hitl:approve <id> intent` | bạn / Claude |
+| `/hitl:tidy <change-id>` · `<symbol…>` · `--marked` · `--all` | Dọn docstring. Mode: `--args` / `--non-args` thêm / xoá khối tham số, `--concise` viết lại văn xuôi chỉ còn logic, `--clean-tags` (mặc định) xoá tag của task đã done. Agent `hitl:tidier` chỉ sửa được docstring (hook chặn phần còn lại); CLI kiểm tra và hoàn tác khi sai. Đổi intent thì duyệt lại bằng lệnh in ở gate | diff | Claude hoặc bạn |
 | `/hitl:grilling` | Skill grill-me nguyên bản (mattpocock): hỏi dồn từng vòng; plan/design tự dùng, gọi riêng khi muốn "grill" một ý tưởng | mỗi vòng | bạn / Claude |
 | `/hitl:tdd <việc cần làm>` | TDD thật của hitl (chuyển thể từ mattpocock `tdd`) cho việc nhỏ có cách tái hiện, **ngoài** change: chốt seam + danh sách test một vòng, rồi red→green→refactor từng test một; danh sách lớn dần khi gặp trường hợp mới. Việc thuộc một change/task → chuyển sang `/hitl:flow` | seam + danh sách test | bạn / Claude |
 | `/hitl:skeleton <T> [--quick]` | Viết skeleton: chữ ký, docstring intent + tag, các bước `TODO(impl)`, sentinel throw; test stub cho mỗi AC | review trong editor | bạn / Claude |
@@ -1238,7 +1292,8 @@ Vệ sinh intent (một contract hiện hành cho mỗi symbol; chỉ symbol kh�
     số task). Chỉ là dữ liệu, không có giới hạn cố định;
   - **history** (0.18): cụm từ kể lịch sử trong intent, `TODO(impl)` và step `n.` (`INTENT_HISTORY`);
   - **steps**: step comment `n.` trong thân hàm trông như pseudo-code (gán, so sánh, cú pháp gọi hàm, > 10 từ; chỉ xét nhãn, phần lý do trong ngoặc được bỏ qua), và mọi
-    comment `n.` trong thân class/enum (chết sau khi implement).
+    comment `n.` trong thân class/enum (chết sau khi implement);
+  - **args** (0.31): tham số của hàm Python so với khối `Args:` (`INTENT_ARGS`; xem "Nâng cấp từ 0.30.2").
 - Lock `hitl.lock/1` có thêm (additive) `intentLog: [{task, stage, lines, at}]` cho mỗi lần duyệt skeleton/intent làm đổi
   intent (entry cũ được seed bằng intent đã khoá khi duyệt lại).
 

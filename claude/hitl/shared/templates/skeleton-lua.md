@@ -11,7 +11,7 @@ the code as the `n.` comment after implementation, so write it for a reader of t
 only when it is not obvious (`3. validate stream key type (before any write: no rollback)`). Rules, edge cases and
 error behaviour belong in the intent prose (the test-author's contract), not in the steps. No ids (`<KEY>-T<n>`, `<KEY>-D<n>`, spec
 ids) in steps. Numbered step comments inside classes/enums are deleted after implementation (only function bodies
-keep them).
+keep them); a comment that says what a member means stays.
 
 ## Annotation order (LuaLS binding — do not break it)
 

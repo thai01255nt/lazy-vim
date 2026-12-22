@@ -108,6 +108,7 @@ deletion with `/hitl:approve <T> tests`.
               ▼                                                                    ▼            ▼
    /hitl:review T [gate] → /hitl:approve T done                   /hitl:review T → auto done on PASS
    all tasks done → /hitl:archive <change-id> [gate]  (deltas → living specs .hitl/specs/, change → .hitl/archive/)
+   optional: /hitl:tidy <change-id> (removes hitl tags) · with --args --concise [gate] → /hitl:approve <change-id> intent
    User-only override: /hitl:implement T --lane fast · whole change: /hitl:implement --feature <change-id> [--lane fast]
    Manual edits outside Claude → /hitl:sync · Optional side channel: /hitl:tickets push (Linear, Jira or GitHub; never a gate)
    Changed requirement mid-change → note → /hitl:plan <id> amend N-k ─┬─ wording only: [gate: delta, Impact, Apply?]
@@ -133,6 +134,7 @@ deletion with `/hitl:approve <T> tests`.
 | `/hitl:implement --feature <id>` | all tasks of a change in order, one combined review | end / early stop |
 | `/hitl:review T` | L0 gates + lens reviewers + report | if human needed |
 | `/hitl:archive <id>` | merge spec deltas into living specs, move the change to archive | diff |
+| `/hitl:tidy <id>\|<symbol…>\|--marked\|--all` | tidy docstrings: `--args` / `--non-args` add / remove the argument block, `--concise` = logic-only prose, `--clean-tags` (default) removes tags of done tasks | diff |
 | `/hitl:sync` | reconcile manual edits, drift + trace report, amend spec | user-only |
 | `/hitl:tickets` | mirror tasks to Linear, Jira or GitHub Issues (optional) | creates on the first push or over the cap, reopen, cancel |
 | `/hitl:grilling` | ad-hoc grill-me interview (plan and design load it automatically) | each round |

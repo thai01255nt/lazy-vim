@@ -1,84 +1,66 @@
 ---
 name: tidy
-description: Tidies the intent docstrings and step comments of a done hitl change (one current contract per symbol: no ids in prose, name the callee or enum instead of restating it, no pseudo-code or dead step comments), then stops for the human intent re-approval. Use before archiving or stripping a change, or for "tidy", "clean intents", "dọn docstring", "dọn intent".
-argument-hint: "<change-id>"
-allowed-tools: Read Glob Grep Agent Bash(hitl-index *) Bash(node *hitl-index.mjs *) Bash(git status *) Bash(git diff *) Bash(git checkout -- *)
+description: Tidies docstrings of a hitl change, of named functions or classes, of symbols marked `hitl: tidy` in the source, or of the whole project change by change. Without a mode it only removes the hitl tags of done tasks; "--args" adds the argument block, "--non-args" removes it, "--concise" rewrites the intent prose to logic only. Use for "tidy", "remove the hitl tags", "add Args to X", "rewrite the docstring of X", "clean intents", "dọn tag", "dọn docstring", "dọn intent", "viết lại docstring".
+argument-hint: "<change-id> | <symbol…> | --marked | --all [--args | --non-args] [--concise] [--clean-tags]"
+allowed-tools: Agent Bash(hitl-index tidy *) Bash(node *hitl-index.mjs tidy *)
 ---
 
-# /hitl:tidy — one current contract per symbol
+# /hitl:tidy — tidy docstrings
 
-Follow `${CLAUDE_PLUGIN_ROOT}/shared/conventions.md` + `${CLAUDE_PLUGIN_ROOT}/shared/conventions-code.md`.
-Rules: `${CLAUDE_PLUGIN_ROOT}/shared/tag-grammar.md` (intent prose) and the step wording in
-`${CLAUDE_PLUGIN_ROOT}/shared/templates/skeleton-<lang>.md` (ts, py, lua).
+Follow `${CLAUDE_PLUGIN_ROOT}/shared/conventions.md`.
 
-Arguments: `$ARGUMENTS` — `<change-id>` (required; missing → `❌ Usage: /hitl:tidy <change-id>`, stop).
-Run it on a change whose tasks are all done, **before** `hitl-index strip <id>` (strip is the last clean-up step;
-tidy does not need the `@task` tags).
+Arguments: `$ARGUMENTS`. One kind of target per run:
 
-Only docstring/intent prose and step comments change. Bodies, signatures, tags and tests never do. The locked
-contracts stay locked: the edits show up as drift `INTENT_CHANGED`, and only the human's `/hitl:approve <id> intent`
-re-locks them. This skill never runs that approve and never adds `--force`.
+| target | symbols |
+|---|---|
+| `<change-id>` | the change's symbols that qualify for a mode; also an archived change |
+| `<symbol…>` | exactly these functions or classes, finding or not, also untagged ones; `file#name` when a name is ambiguous |
+| `--marked` | every symbol under a `hitl: tidy` marker (`shared/tag-grammar.md` §2 "Tidy marker") |
+| `--all` | every hitl symbol of the project that qualifies, one change per run |
 
-## 1. Report (read-only)
-`hitl-index intents <id> --json`. Exit 1 → print its `error`, stop. Exit 3 → per conventions.
-- `symbols` empty → `✅ intents tidy: <id>` (+ `_Next:_ hitl-index strip <id> --dry-run`), stop.
-- Keep only symbols with `locked: true`, `openTasks` empty and `impl` ≠ `manual`. List the others in one line each and
-  leave them alone: open task → `_Skip:_ <name>: <T> is not done (fix it in /hitl:skeleton <T>)`; `impl: manual` →
-  `_Skip:_ <name>: human-owned (@impl manual), edit it yourself`; not locked → `_Skip:_ <name>: not locked`. None left → stop.
-- Files = the distinct `file` of the kept symbols. `git status --porcelain -- <files>`: any output →
-  `_Stop:_ Commit or stash the changes in <files> first (tidy needs a clean revert point).` Stop.
-- Baseline: `hitl-index drift --json`; keep its items for those files.
+Modes combine, except `--args` with `--non-args`. None given: `--clean-tags`.
 
-## 2. Rewrite (one subagent)
-Spawn one `general-purpose` subagent with: the kept symbols from the report (JSON as is: `file`, `line`, `ids`,
-`restates` with both sentences, `steps`, `growth`), the rule paths above, and this prompt:
+| mode | does | qualifies (change, `--all`) |
+|---|---|---|
+| `--args` | adds or completes the argument block and moves argument text out of the prose | `INTENT_ARGS` finding |
+| `--non-args` | removes the argument block; the prose stays | has a block |
+| `--concise` | rewrites the prose to logic only; an existing argument block stays | ids, restated contracts or history words in the prose |
+| `--clean-tags` | removes the tags of done tasks (as `hitl-index strip`) | has such a tag |
 
-> Rewrite ONLY the intent docstring prose and the numbered step comments of the listed symbols. Rules:
-> 1. One current contract per symbol: what it guarantees now, not a sentence per task. Keep every rule that only this
->    symbol states; drop or shorten only what a collaborator already states.
-> 2. RESTATES → replace the restated sentence by naming the collaborator (`already settled → checkAlreadySettled`,
->    `refusals: SettleStatusEnum`); an orchestrator lists the outcome order, the callee states its own rules, an enum
->    alone defines each status. Never delete the enum's or callee's own definition.
-> 3. ids (`<KEY>-T<n>`, `<KEY>-T<n>.AC<k>`, `<KEY>-D<n>`, spec ids like `KEY-R3.S1`, change ids) leave the prose; do not touch tag lines
->    (`@task`, `@dec`, `@calls`, `@concurrency`, …) nor LuaLS/JSDoc annotations (`@class`, `@field`, `@param`, `@return`).
-> 4. steps: inside a function body reword a pseudo-code step into a short intent label (≤ 8 words, keep `n.`); delete
->    numbered comments inside a class/enum body.
-> 5. No history words in a docstring or step comment (`history` findings, `INTENT_HISTORY`; the list: tag-grammar.md
->    "Intent-only after an amendment"): state the current intent only. The history is in the spec delta, design.md Changelog, the amend
->    brief, tasks.md and git. Keep a line marked `hitl: history-ok` as it is.
-> 6. Never edit code lines, signatures, tags, tests, other symbols or other files. No new comments. Use Edit only.
-> Report per symbol: `name — what you changed` (one line).
+You never edit a source file in this skill: the CLI does `--non-args` and `--clean-tags`, the `hitl:tidier` agent does the
+rest, and a hook refuses any other edit of that agent. You never run `hitl-index approve`.
 
-The PreToolUse hook still applies: a `@impl manual` locked symbol is refused (you excluded those); any other edit to a
-locked docstring is allowed and becomes `INTENT_CHANGED` drift, which is the point of the gate below.
+## 1. Start
+`hitl-index tidy start <the arguments>`. When the user asked in words, pick the flags that match; when they only said
+"tidy", add none. Exit 2 or no arguments → `❌ Usage: /hitl:tidy <change-id> | <symbol…> | --marked | --all [--args |
+--non-args] [--concise] [--clean-tags]` + the reason, stop. Exit 3 → per conventions. Then by the first output line:
+- `Ready:` → step 2.
+- `Tidied` → no agent was needed: step 4 with this output.
+- anything else → print the output as is, stop.
 
-## 3. Verify (else revert)
-1. `hitl-index index <files> --json`.
-2. `hitl-index drift --json`: compared with the baseline, the only new items on the kept symbols may be
-   `INTENT_CHANGED` (and `INTENT_TASK_REF` going away). Any new `SIG_CHANGED`, `TODO_FLOW_CHANGED`, `BODY_CHANGED`,
-   `PARSE_ERROR`, `RENAMED`, `MOVED`, `DELETED_*`, `ORPHAN` or a change outside the kept symbols → revert.
-3. `hitl-index approve --change <id> --stage intent --dry-run --json` (a preview: writes nothing, needs no token).
-   `ok: false` with any reason other than "no locked symbol … has an intent that differs" → revert.
-   That reason alone means only step comments changed: nothing to approve (say so at the gate).
-4. `hitl-index intents <id> --json` again: findings left → list them at the gate (no second rewrite round).
-Revert = `git checkout -- <files>`, then `hitl-index index <files> --json`, print `_Stop:_ tidy reverted: <reason>` and stop.
+## 2. Rewrite
+Spawn one `hitl:tidier` (Agent tool, `subagent_type: hitl:tidier`) with only: the targets file path from the output, the
+paths `${CLAUDE_PLUGIN_ROOT}/shared/tag-grammar.md` and `${CLAUDE_PLUGIN_ROOT}/shared/templates/`. Its rules live in the
+agent; add none.
 
-## 4. GATE — the new contracts
-```
-Tidied <id>: <n> intent(s) · <m> step comment(s) · <k> left (see below)
-### <Symbol> — <file>
-approved: <drift INTENT_CHANGED approved.intent>
-new:      <drift INTENT_CHANGED current.intent>
-steps: <old → new / deleted, one per line>
-<`_Skip:_` lines (skipped symbols), findings left>
-Review/edit in your editor. Run before hitl-index strip <id>.
-Then: /hitl:approve <id> intent  •  or tell me what to change.
-```
-Only step comments changed → replace the `Then:` line with `✅ nothing to re-approve (steps are not part of the
-contract). _Next:_ hitl-index strip <id> --dry-run`.
-END THE TURN. Never self-approve. On change requests: apply them yourself within the same rules, redo step 3, show the
-gate again.
+## 3. Verify
+`hitl-index tidy verify`. It compares every changed file with the state before the run, removes tags when asked, checks
+drift and previews the approval. Exit 1 → it already put the files back, markers included: print its output and stop.
 
-## Rules
-- Never edit `.hitl/**`, tests, signatures, bodies or tags; never run `hitl-index approve` without `--dry-run`.
-- Never `git checkout` anything but the kept files, and only to revert this skill's own edits (clean before step 2).
+## 4. GATE
+Print the output of step 1 or 3 as is, then one line per tidier line that needs the human:
+- `REMOVED` → `_Removed:_ <name>: <argument>: <description> (stood only in the prose)`
+- `UNCLEAR` → `_Unclear:_ <name>: <what>`
+- `REFUSED` → `_Not done:_ <name>: <what and why>`
+- `MEMBERS` → `_Members:_ <Class> describes <member>, … in its docstring. Move them yourself to comments above the members.`
+
+Last line: `Or tell me what to change ("revert" undoes the run).` END THE TURN.
+
+On a reply:
+- a change request → `hitl-index tidy reopen`, spawn the tidier again with the request added, then steps 3 and 4. When
+  `reopen` refuses, print its reason.
+- "revert" → `hitl-index tidy revert`, print its output.
+- `--all`, "skip this change" → `hitl-index tidy revert`, then step 1 with `--all --skip <change-id>[,<earlier ones>]`.
+
+`--all` resumes by being typed again: what is done no longer qualifies or waits for its approval, so the next run picks the
+next change from the code and the lock.

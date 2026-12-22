@@ -5,6 +5,7 @@ import { readState } from "../lib/state.mjs";
 import { computeStatuses, rank } from "../lib/status.mjs";
 import { buildTrace, loadTraceInputs } from "../lib/trace.mjs";
 import { wasRecorded } from "../lib/drift.mjs";
+import { stagedMarkers } from "../lib/tidy.mjs";
 
 const OPTS = { json: { type: "boolean" }, root: { type: "string" }, quiet: { type: "boolean" }, soft: { type: "boolean" } };
 
@@ -41,8 +42,10 @@ export async function run(argv, ctx) {
   }
   for (const f of forgedStatuses(index, statuses, lock, state)) if (!items.some((i) => i.code === "STATUS_FORGED" && i.symbol === f.symbol)) items.push(f);
   for (const i of items) if (i.code === "STATUS_FORGED") i.level = "block";
+  // 0.31: a `hitl: tidy` marker left in a staged file; first in the list, because only 10 warnings are printed
+  try { items.unshift(...(await stagedMarkers(ctx.root, ctx.config))); } catch { /* a warning never blocks a commit */ }
   const block = items.filter((i) => i.level === "block"); const warn = items.filter((i) => i.level === "warn");
-  const name = (id) => index.symbols[id]?.name || id;
+  const name = (id) => index.symbols[id]?.name || id || "";
   if (json) console.log(JSON.stringify({ ok: !block.length, block: block.length, warn: warn.length, items: [...block, ...warn] }, null, 2));
   else {
     console.log(`hitl precommit: ${block.length} block, ${warn.length} warn`);

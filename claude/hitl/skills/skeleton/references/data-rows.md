@@ -4,6 +4,8 @@ A data row is a `### Symbols` row for a module constant, an enum, or a class or 
 TypedDict, pydantic model with fields only, TS interface / enum / type alias).
 
 - Write the value, members or fields complete from the ACs and the spec; no `TODO(impl)` steps, no sentinel.
+- What each member, field or constant means goes beside it, not in the class docstring (`tag-grammar.md` §2 "Class
+  docstrings").
 - Intent + `@task <T> @impl <row owner> @status skeleton @prio <n>` like any target.
 - It counts as the task's code, so a task with only data needs no function: never invent one.
 - `/hitl:approve <T> skeleton` locks its body (the implementer cannot edit it). Only when a value is truly unknown, a

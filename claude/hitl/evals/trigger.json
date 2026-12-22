@@ -33,6 +33,8 @@
     { "id": "en-red-green", "prompt": "let's do red-green-refactor on the slugify helper", "expect": "hitl:tdd" },
     { "id": "vi-tdd", "prompt": "làm TDD cho hàm tính phí vận chuyển", "expect": "hitl:tdd" },
     { "id": "en-tdd-in-change", "prompt": "implement PWR-T12 test-first", "expect": ["hitl:implement", "hitl:test", "hitl:flow"] },
+    { "id": "en-tidy-tags", "prompt": "remove the leftover hitl tags from the code of feat-password-reset, it is done", "expect": "hitl:tidy" },
+    { "id": "vi-tidy-docstring", "prompt": "dọn lại docstring của change feat-password-reset: thêm mô tả tham số, intent chỉ còn logic", "expect": "hitl:tidy" },
     { "id": "en-archive", "prompt": "all tasks of feat-password-reset are done, archive it and merge the spec", "expect": "hitl:archive" },
     { "id": "vi-sync-manual", "prompt": "tôi vừa sửa code tay ngoài Claude, đối chiếu lại với skeleton đã duyệt giúp", "expect": ["hitl:flow", "nohitl"] },
     { "id": "vi-churn-change", "prompt": "Đổi yêu cầu giữa chừng: link đặt lại mật khẩu giờ chỉ còn hiệu lực 15 phút thay vì 30", "expect": ["hitl:go", "hitl:plan"] },

@@ -1,7 +1,8 @@
 // Shared helpers for HITL hook scripts (design §D.2).
 // Contract: every hook is fail-open. Outside a HITL project (no .hitl/hitl.config.json
 // above the target dir / cwd) a hook exits 0 with no output. Unexpected errors exit 0 silently
-// (one stderr line only when HITL_DEBUG=1). Only deliberate decisions print JSON.
+// (one stderr line only when HITL_DEBUG=1). Only deliberate decisions print JSON. One exception (0.31): the PreToolUse
+// hook fails closed for the hitl:tidier agent (run's onFail).
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -33,7 +34,7 @@ export function readStdin() {
  * plus agent_id; on the main thread both are absent.
  * Returns "main" | one of HITL_ROLES | "other" (a subagent that is not ours).
  */
-export const HITL_ROLES = ["test-author", "implementer", "reviewer", "finding-verifier", "codebase-mapper", "spec-scout", "spec-reviewer", "work-router", "prose-reader"];
+export const HITL_ROLES = ["test-author", "implementer", "reviewer", "finding-verifier", "codebase-mapper", "spec-scout", "spec-reviewer", "work-router", "prose-reader", "tidier"];
 export function role(input) {
   const t = typeof input.agent_type === "string" ? input.agent_type.trim() : "";
   if (!t) return "main";
@@ -108,15 +109,20 @@ export function context(event, text) {
   emit(JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext: t } }));
 }
 
-/** Wrap a hook: watchdog (exit 0 before Claude's timeout), try/catch fail-open. */
-export function run(main, { watchdogMs = 8000 } = {}) {
-  const wd = setTimeout(() => process.exit(0), watchdogMs);
+/**
+ * Wrap a hook: watchdog (exit 0 before Claude's timeout), try/catch fail-open. onFail(input, why) runs before either exit
+ * and may print a decision instead (it must not throw).
+ */
+export function run(main, { watchdogMs = 8000, onFail = () => {} } = {}) {
+  let input = {};
+  const wd = setTimeout(() => { onFail(input, "the check took too long"); process.exit(0); }, watchdogMs);
   wd.unref();
   Promise.resolve()
-    .then(() => main(readStdin()))
+    .then(() => main(input = readStdin()))
     .then(() => process.exit(0))
     .catch((e) => {
       if (process.env.HITL_DEBUG) { try { fs.writeSync(2, `hitl hook: ${e && e.stack || e}\n`); } catch {} }
+      onFail(input, `the check failed: ${e?.message || e}`);
       process.exit(0);
     });
 }

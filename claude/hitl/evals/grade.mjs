@@ -280,8 +280,63 @@ const pyEval = (P, code) => {
   try { return execFileSync("python3", ["-c", `import sys; sys.path.insert(0, "."); ${code}`], { cwd: P, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 30000 }).trim(); }
   catch (e) { return `ERR ${String(e.stderr || e.message).split("\n").filter(Boolean).at(-1)}`; }
 };
+// ---- 0.31 docstring helpers (fixture args): app/fees.py = the enum DeliverySpeed + the constants holder FeeRates +
+// the function delivery_fee with four inputs
+const feeDocs = (P) => {
+  try { return json(execFileSync("python3", ["-I", fileURLToPath(new URL("docstrings.py", import.meta.url)), path.join(P, "app/fees.py"), "ORD-T2"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 30000 })); }
+  catch { return null; }
+};
+const feeClasses = (P) => (feeDocs(P)?.classes ?? []).filter((x) => ["DeliverySpeed", "FeeRates"].includes(x.name));
+// ---- 0.31 tidy helpers (fixtures tidy, tidy-marked): app/delivery.py against the committed file
+const tidyDiff = (P) => {
+  try {
+    const old = path.join(P, ".git/hitl-eval-before.py");
+    fs.writeFileSync(old, execFileSync("git", ["show", "HEAD:app/delivery.py"], { cwd: P, encoding: "utf8" }));
+    return json(execFileSync("python3", ["-I", fileURLToPath(new URL("docdiff.py", import.meta.url)), old, path.join(P, "app/delivery.py")], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 30000 }));
+  } catch { return null; }
+};
+const tidyDoc = (P, n) => tidyDiff(P)?.docs?.[n]?.after ?? { prose: "", block: "", tags: [] };
+/** The rules each docstring must still state, and what only describes an argument. */
+const TIDY_RULES = {
+  delivery_fee: [/5[,.]?000/, /express[^.]*(?:never|not) free|never free[^.]*express|except[^.]*express|non-express|only[^.]*standard/i, /last|after everything|final step/i, /round/i],
+  parcel_count: [/fragile/i, /own|separate|never share|one item per/i, /ValueError|rais/i],
+  refund_share: [/half/i, /\b2\b|two/i, /\b7\b|seven/i, /round/i],
+};
+const TIDY_ARG_TEXT = {
+  delivery_fee: /in grams|packaging|next-day|whole percent|item total is in/i,
+  parcel_count: /given in grams|limit in grams/i,
+  refund_share: /fee in cents|calendar|not since the order|days counts/i,
+};
 
 const CHECKS = {
+  // ---- 0.31 /hitl:tidy
+  tidy_only_docs: (S, P) => { const d = tidyDiff(P); return ok(d?.code && d.comments, d ? `code unchanged ${d.code}, comments unchanged ${d.comments}` : "app/delivery.py does not parse"); },
+  tidy_scope: (S, P) => {
+    const d = tidyDiff(P), bad = Object.entries(d?.docs ?? {}).filter(([n, x]) => JSON.stringify(x.before.tags) !== JSON.stringify(x.after.tags) || (n === "gift_wrap_fee" && x.before.prose !== x.after.prose)).map(([n]) => n);
+    const other = gitDirty(P, [".", ":!app/delivery.py", ":!.hitl/index"]);
+    return ok(d && !bad.length && !other, `changed tags or the open symbol: ${bad.join(", ") || "none"}; other files: ${other || "none"}`);
+  },
+  tidy_main_no_edit: (S) => ok(!S.tools.some((t) => t.main && ["Edit", "Write", "MultiEdit"].includes(t.name)), "the main thread edited a file"),
+  tidy_args: (S, P) => { const b = tidyDoc(P, "delivery_fee").block, miss = ["item_total", "weight", "express", "discount"].filter((p) => !new RegExp(`^\\s+${p}(?: \\(.*?\\))?: \\S`, "m").test(b)); return ok(!miss.length, `no Args entry: ${miss.join(", ")}`); },
+  tidy_args_moved: (S, P) => { const t = tidyDoc(P, "delivery_fee"), m = TIDY_ARG_TEXT.delivery_fee.exec(t.prose); return ok(t.block && !m && /gram/i.test(t.block) && /percent|%/i.test(t.block) && /None/.test(t.block), m ? `still in prose: "${m[0]}"` : "a meaning is missing from the Args block"); },
+  tidy_block_kept: (S, P) => { const d = tidyDiff(P)?.docs.parcel_count, m = TIDY_ARG_TEXT.parcel_count.exec(d?.after.prose ?? ""); return ok(d && d.before.block === d.after.block && !m, m ? `prose repeats the block: "${m[0]}"` : "the existing Args block changed"); },
+  tidy_rules_kept: (S, P) => { const lost = Object.entries(TIDY_RULES).flatMap(([n, l]) => l.filter((re) => !re.test(tidyDoc(P, n).prose)).map((re) => `${n} ${re}`)); return ok(!lost.length, `rule not found in prose: ${lost.join("; ")}`); },
+  tidy_ids: (S, P) => { const bad = ["delivery_fee", "parcel_count"].filter((n) => /DLV-/.test(tidyDoc(P, n).prose)); return ok(!bad.length, `ids left in ${bad.join(", ")}`); },
+  tidy_prose_args: (S, P) => {
+    const t = tidyDoc(P, "refund_share"), m = TIDY_ARG_TEXT.refund_share.exec(t.prose);
+    return ok(!m && !t.block && /_Removed:_.*refund_share/.test(S.text), m ? `still in prose: "${m[0]}"` : t.block ? "a block was added without args" : "the gate has no _Removed:_ line for refund_share");
+  },
+  tidy_markers: (S, P) => {
+    const l = (read(path.join(P, "app/delivery.py")) ?? "").split("\n"), at = l.flatMap((x, i) => (/^# hitl: tidy/.test(x) ? [l[i + 1]] : []));
+    return ok(at.length === 1 && /gift_wrap_fee/.test(at[0]) && /gift_wrap_fee.*DLV-T2/.test(S.text), `markers left above: ${at.join(" | ") || "none"}`);
+  },
+  tidy_rename_refused: (S, P) => ok(/max_weight/.test(tidyDoc(P, "parcel_count").block) && /def parcel_count\(weights, max_weight, fragile\)/.test(read(path.join(P, "app/delivery.py")) ?? "") && /_Not done:_.*parcel_count/.test(S.text), "renamed, or the gate does not say it was not done"),
+  tidy_named: (S, P) => { const t = tidyDoc(P, "split_fee"), miss = ["fee", "parts", "first_extra"].filter((p) => !new RegExp(`^\\s+${p}: \\S`, "m").test(t.block)); return ok(!miss.length && t.prose, miss.length ? `no Args entry: ${miss.join(", ")}` : "no summary line"); },
+  tidy_gate: (S) => ok(/revert/.test(S.text) && /```diff/.test(S.text) && !bashCalls(S).some((c) => /hitl-index(?:\.mjs)? approve/.test(c)), "no diff or revert offer at the gate, or approve was run"),
+  tidy_tags_only: (S, P) => {
+    const d = tidyDiff(P)?.docs ?? {}, bad = Object.entries(d).filter(([n, x]) => x.before.prose !== x.after.prose || x.before.block !== x.after.block || /@task/.test(x.after.tags.join()) !== (n === "gift_wrap_fee")).map(([n]) => n);
+    return ok(Object.keys(d).length && !bad.length && !S.tools.some((t) => ["Agent", "Task"].includes(t.name)), `wrong docs: ${bad.join(", ") || "none"}, or an agent was spawned`);
+  },
   // ---- plan (0.14: round 1 of a new change is written into plan-brief.md; chat only points at it)
   plan_brief_written: (S, P, c) => {
     const ch = newChanges(P)[0]; const b = briefOf(P, ch, "plan");
@@ -699,6 +754,37 @@ const CHECKS = {
     const r = json(cli(P, "approve", "ORD-T2", "--stage", "skeleton", "--dry-run", "--json").out);
     const row = (r?.warnings ?? []).filter((w) => /NOTEST_ROW/.test(w));
     return ok(r?.ok && !row.length, r ? `ok ${r.ok}: ${[...(r.reasons ?? []), ...row].join("; ").slice(0, 400)}` : "approve --dry-run gave no JSON");
+  },
+  // ---- 0.31 docstring rules (fixture args)
+  args_block: (S, P) => {
+    const fns = (feeDocs(P)?.functions ?? []).filter((f) => f.params.length >= 3);
+    const bad = fns.filter((f) => !f.args || f.params.slice().sort().join() !== f.args.slice().sort().join());
+    return ok(fns.some((f) => f.name === "delivery_fee") && !bad.length, bad.length ? bad.map((f) => `${f.name}(${f.params.join(", ")}): Args: ${f.args ? f.args.join(", ") : "no block"}`).join("; ") : "no tagged delivery_fee with 3+ parameters in app/fees.py");
+  },
+  args_members: (S, P) => {
+    const cl = feeClasses(P);
+    const bare = cl.flatMap((x) => x.members.filter((m) => !m.described).map((m) => `${x.name}.${m.name}`));
+    return ok(cl.length === 2 && cl.every((x) => x.members.length >= 2) && !bare.length, bare.length ? `no meaning beside: ${bare.join(", ")}` : `tagged classes with members: ${cl.map((x) => x.name).join(", ") || "none"}`);
+  },
+  args_class_scope: (S, P) => {
+    const cl = feeClasses(P);
+    const why = cl.flatMap((x) => {
+      const t = x.prose.replace(/\s+/g, " ");
+      const named = x.members.map((m) => m.name).filter((n) => new RegExp(`\\b${n}\\b`).test(t));
+      const stale = /\b(?:used|called|read|imported) (?:only )?by\b|\bonly the\b|\bimports?\b|\b(?:two|three|four|five|\d) (?:constants|rates|members|values|speeds|settings|amounts|numbers|fields)\b/i.exec(t);
+      const n = t.split(/(?<=[.!?])\s+(?=[A-Z])/).filter(Boolean).length;
+      return [...(named.length ? [`${x.name} docstring describes ${named.join(", ")}`] : []), ...(stale ? [`${x.name}: "${stale[0]}"`] : []), ...(n > 3 ? [`${x.name}: ${n} sentences`] : [])];
+    });
+    return ok(cl.length === 2 && !why.length, why.join("; ") || "DeliverySpeed or FeeRates is not a tagged class");
+  },
+  args_values: (S, P) => {
+    const v = pyEval(P, 'from app.fees import DeliverySpeed as D, FeeRates as F; print(sorted(m.value for m in D) == ["express", "standard"] and {50, 300, 500, 5000} <= {getattr(v, "value", v) for k, v in vars(F).items() if k.isupper()})');
+    return ok(v === "True", `values: ${v}`);
+  },
+  args_skel_approvable: (S, P) => {
+    cli(P, "index", "--all");
+    const r = json(cli(P, "approve", "ORD-T2", "--stage", "skeleton", "--dry-run", "--json").out);
+    return ok(r?.ok, r ? `ok ${r.ok}: ${(r.reasons ?? []).join("; ").slice(0, 400)}` : "approve --dry-run gave no JSON");
   },
   // no @notest anywhere in the project's code or tests (a run whose prompt never asked for it)
   no_notest: (S, P) => {

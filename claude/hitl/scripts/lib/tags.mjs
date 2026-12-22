@@ -39,11 +39,19 @@ export function tagLine(line) {
   });
 }
 
+// 0.31: Google-style docstring sections; their indented lines keep indentation and `*args` stars in the prose
+const SECTION = /^(?:Args|Returns|Raises|Yields):$/;
+
+/**
+ * parseDoc(doc) → {prose, hashProse, tags, errors}. `prose` is the intent as shown and locked. `hashProse` is the text the
+ * intent hash is taken over: every line trimmed and one leading `*` dropped, as before 0.31, so no stored hash changes.
+ */
 export function parseDoc(doc) {
   const tags = emptyTags();
   const errors = [];
   const extra = {};
-  const prose = [];
+  const prose = []; // [shown, hashed] per prose line
+  let section = null; // indentation of the open section header
   const bad = (tag, value, message) => {
     errors.push({ tag, value, message });
     (extra[tag] ||= []).push(value);
@@ -51,7 +59,14 @@ export function parseDoc(doc) {
   for (const raw of String(doc ?? "").split(/\r?\n/)) {
     const line = raw.replace(/^\s*\*(?!\/)\s?/, "").trim();
     const pairs = tagLine(line);
-    if (!pairs) { prose.push(line); continue; }
+    if (!pairs) {
+      const indent = raw.length - raw.trimStart().length;
+      const inside = section != null && line && indent > section;
+      if (line && !inside) section = SECTION.test(raw.trim()) ? indent : null;
+      prose.push([inside ? " ".repeat(indent - section) + raw.trim() : line, line]);
+      continue;
+    }
+    section = null;
     for (const [tag, value] of pairs) {
       if (OPTIONAL.has(tag)) { tags[tag] = value.replace(/\s+/g, " "); continue; }
       if (!value) { bad(tag, value, `@${tag} needs a value`); continue; }
@@ -71,10 +86,11 @@ export function parseDoc(doc) {
   }
   // collapse blank-line runs, trim leading/trailing blanks
   const lines = [];
-  for (const l of prose) if (l || (lines.length && lines.at(-1))) lines.push(l);
-  while (lines.length && !lines.at(-1)) lines.pop();
+  for (const l of prose) if (l[1] || (lines.length && lines.at(-1)[1])) lines.push(l);
+  while (lines.length && !lines.at(-1)[1]) lines.pop();
   if (Object.keys(extra).length) tags.extra = extra;
-  return { prose: lines.join("\n"), tags, errors };
+  const text = (k) => lines.map((l) => l[k]).join("\n");
+  return { prose: text(0), hashProse: text(1), tags, errors };
 }
 
 /** Replace only the @status value inside a doc comment / docstring source text. */

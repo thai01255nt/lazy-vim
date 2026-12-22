@@ -86,6 +86,13 @@ Task low risk đi fast lane:
 
 21. `/hitl:archive feat-csv-export` — Claude cho xem trước phần merge; trả lời `y`. Spec delta được gộp vào living spec
     trong `.hitl/specs/` và change chuyển sang `.hitl/archive/`.
+22. Tuỳ chọn: dọn docstring (commit trước; dừng ở gate, "revert" để hoàn tác).
+    - `/hitl:tidy feat-csv-export` — chỉ xoá tag hitl của các task đã done, không sửa gì khác.
+    - `/hitl:tidy feat-csv-export --args --concise` — thêm khối mô tả tham số và viết lại phần văn xuôi chỉ còn logic; sau đó
+      `/hitl:approve feat-csv-export intent`. `--non-args` xoá khối mô tả tham số. Khi đó `INTENT_ARGS` lại cảnh báo với hàm
+      có từ 3 tham số, và chỉ lần chạy sau có `--args` mới thêm lại khối này.
+    - Thay cho change: tên hàm hoặc class, `--all` (mỗi lần một change), hoặc `--marked` cho các symbol có comment phía
+      trên như `# hitl: tidy concise: explain when form is None`.
 
 ## Khi có thay đổi
 

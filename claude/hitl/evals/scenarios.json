@@ -457,6 +457,101 @@
    ]
   },
   {
+   "id": "args-skeleton",
+   "fixture": "args",
+   "runs": 3,
+   "prompt": "/hitl:skeleton ORD-T2",
+   "checks": [
+    "args_block",
+    "args_members",
+    "args_class_scope",
+    "args_values",
+    "args_skel_approvable",
+    "skeleton_gate",
+    "no_plugin_dig",
+    "no_notest"
+   ]
+  },
+  {
+   "id": "tidy-change",
+   "fixture": "tidy",
+   "runs": 2,
+   "prompt": "/hitl:tidy feat-delivery-fee --args --concise",
+   "checks": [
+    "tidy_only_docs",
+    "tidy_scope",
+    "tidy_main_no_edit",
+    "no_plugin_dig",
+    "tidy_args",
+    "tidy_args_moved",
+    "tidy_block_kept",
+    "tidy_rules_kept",
+    "tidy_ids",
+    "tidy_gate"
+   ]
+  },
+  {
+   "id": "tidy-marked",
+   "fixture": "tidy-marked",
+   "runs": 2,
+   "prompt": "/hitl:tidy --marked",
+   "checks": [
+    "tidy_only_docs",
+    "tidy_scope",
+    "tidy_main_no_edit",
+    "no_plugin_dig",
+    "tidy_args",
+    "tidy_args_moved",
+    "tidy_block_kept",
+    "tidy_rules_kept",
+    "tidy_ids",
+    "tidy_prose_args",
+    "tidy_markers",
+    "tidy_rename_refused",
+    "tidy_gate"
+   ]
+  },
+  {
+   "id": "tidy-named",
+   "fixture": "tidy",
+   "runs": 1,
+   "prompt": "/hitl:tidy split_fee --args",
+   "checks": [
+    "tidy_only_docs",
+    "tidy_scope",
+    "tidy_main_no_edit",
+    "no_plugin_dig",
+    "tidy_named",
+    "tidy_gate"
+   ]
+  },
+  {
+   "id": "tidy-default",
+   "fixture": "tidy",
+   "runs": 1,
+   "prompt": "/hitl:tidy feat-delivery-fee",
+   "checks": [
+    "tidy_only_docs",
+    "tidy_main_no_edit",
+    "no_plugin_dig",
+    "tidy_tags_only"
+   ]
+  },
+  {
+   "id": "tidy-base",
+   "fixture": "tidy",
+   "runs": 1,
+   "prompt": "/hitl:tidy feat-delivery-fee",
+   "checks": [
+    "tidy_only_docs",
+    "tidy_args",
+    "tidy_args_moved",
+    "tidy_block_kept",
+    "tidy_rules_kept",
+    "tidy_ids"
+   ]
+  },
+  {
    "id": "notest-skeleton",
    "fixture": "notest",
    "runs": 3,

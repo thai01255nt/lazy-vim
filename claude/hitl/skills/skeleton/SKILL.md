@@ -58,7 +58,8 @@ For each row (`@prio` = row number; it only breaks ties — implement order is c
 - **new** → create it in the stated file, following file/naming patterns. Create the file only if the row says so
   (`creates file`) or the file is the row's stated path and does not exist.
 - Every target symbol gets:
-  - intent docstring: what + business rule, params/returns/throws (prose lines). Keep the intent to what this
+  - intent docstring: what + business rule; arguments, and on a class its members, per `tag-grammar.md` §2
+    "Arguments", "Class docstrings", "Nothing that goes stale". Keep the intent to what this
     symbol guarantees: a callee states its own rules; an orchestrator lists the outcome order and names the callee or enum
     (`already settled → checkAlreadySettled`, `statuses: SettleStatusEnum`); an enum alone defines each status.
     No ids in prose (`<KEY>-T<n>`, `<KEY>-T<n>.AC<k>`, `<KEY>-D<n>`, spec ids like `KEY-R3`/`KEY-R3.S1`/`KEY-BR1`, change ids): decisions go
@@ -114,7 +115,8 @@ For each row (`@prio` = row number; it only breaks ties — implement order is c
 3. `hitl-index tasks --check --json` (Symbols refs must resolve).
    `hitl-index trace <T> --json`: fix every `block` item (DEC_UNKNOWN, AC_UNKNOWN, COVERS_UNRESOLVED). Gaps
    (`AC_NO_TEST`, `SYMBOL_NO_TEST`, …) are info at this stage; mention only real omissions at the gate.
-4. Typecheck if `commands.typecheck` is set: run it; stubs must compile. Fix only skeleton-caused errors.
+4. `hitl-index intents <T> --json`: fix every `args` item (`INTENT_ARGS`: a Python parameter without a description).
+5. Typecheck if `commands.typecheck` is set: run it; stubs must compile. Fix only skeleton-caused errors.
 
 ## 6. GATE — human review
 ```

@@ -32,7 +32,7 @@ const lockedIn = (lock, rel) => {
  * reindex below must read the formatted file. Never fails the tool call; returns warning lines. When formatting would
  * move a locked symbol or test off its lock (it was approved unformatted), the file is put back as Claude wrote it.
  */
-async function formatStep(root, rel, config, sid, a) {
+async function formatStep(root, rel, config, sid, a, agent) {
   const F = await optionalLib("format.mjs");
   if (!F) return [];
   const limit = Math.min(Number(config.formatTimeoutMs) > 0 ? Number(config.formatTimeoutMs) : F.FORMAT_TIMEOUT_MS, FORMAT_CAP_MS);
@@ -41,6 +41,11 @@ async function formatStep(root, rel, config, sid, a) {
   const off = "set commands.format in .hitl/hitl.config.json (false = off)";
   if (r.status !== "formatted") return once(root, sid, `${r.status}|${r.cmd}`, `⚠️ HITL format: \`${r.cmd || "formatter"}\` on ${rel}: ${r.message}; the file is indexed as written. Fix the formatter or ${off}.`);
   if (!a.langOf(rel, config)) return [];
+  // 0.31: the tidier changes docs only; a file that was not formatted before stays so (else its code would move)
+  if (agent === "tidier") {
+    const T = await optionalLib("tidycheck.mjs"), run = T && await a.readJson(T.runFile(root), null);
+    if (!T || await T.guardEdit({ root, file: rel, next: r.after, run, api: a, config })) { fs.writeFileSync(path.join(root, rel), r.before); return []; }
+  }
   const lock = await a.readJson(a.paths(root).lock, null);
   if (!lock || !lockedIn(lock, rel)) return [];
   const state = await a.readJson(a.paths(root).state, null);
@@ -64,7 +69,7 @@ async function main(input) {
   const a = await api();
   const config = await a.loadConfig(root);
   const sid = input.session_id;
-  const notes = await formatStep(root, rel, config, sid, a).catch(() => []);
+  const notes = await formatStep(root, rel, config, sid, a, role(input)).catch(() => []);
   const done = () => (notes.length ? context("PostToolUse", notes.join("\n")) : silent());
   const isTasksMd = new RegExp(`^${HITL_RE}(?:tasks/[^/]+|changes/[^/]+/tasks)\\.md$`).test(rel);
   if (!a.langOf(rel, config) && !isTasksMd) done();

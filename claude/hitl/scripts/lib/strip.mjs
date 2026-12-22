@@ -46,6 +46,8 @@ export function stripDocTags(text, docSpan, { dropBlock = false } = {}) {
   return { text: lines.filter((_, i) => !drop.has(i + 1)).map(([l, e]) => l + e).join(""), removed, skipped };
 }
 
+const hasTags = (S) => Object.entries(S.tags || {}).some(([k, v]) => STRIP_TAGS.has(k) && (Array.isArray(v) ? v.length : v != null));
+
 async function snapshot(api, root, config) {
   const index = (await api.readIndex(root)) || { symbols: {} };
   const lock = await readLock(root); const state = await readState(root);
@@ -54,12 +56,13 @@ async function snapshot(api, root, config) {
 }
 
 /**
- * strip(root, {target: T-id | change-id, or a comma list of them ("T-1,T-2"), dryRun, config}) →
+ * strip(root, {target: T-id | change-id, or a comma list of them ("T-1,T-2"), dryRun, config}) or, for /hitl:tidy (0.31),
+ * strip(root, {symbols: [ids], …}): these symbols alone, whatever their tasks →
  * {ok, error?, tasks:[ids], notDone:[{id,status}], symbols:[{id,file,removed}], skipped:[{id,reason}], files:[rel], verified}
  * Only tasks whose computed status is `done`. A symbol is skipped when another of its @task ids is not done, or when
  * it is reachable only through its @task tag (not in the task's `### Symbols` rows, not a class): stripping would drop it.
  */
-export async function strip(root, { target, dryRun = false, config } = {}) {
+export async function strip(root, { target, symbols: only = null, dryRun = false, config } = {}) {
   const api = await loadApi();
   if (!api) throw new Error("hitl-index core (lib/api.mjs) not available");
   config ||= await api.loadConfig(root);
@@ -69,14 +72,14 @@ export async function strip(root, { target, dryRun = false, config } = {}) {
   const st = (id) => statuses.tasks[id]?.status ?? "todo";
   const targets = [...new Set(String(target ?? "").split(",").map((x) => x.trim()).filter(Boolean))];
   const hit = (t, x) => t.id === x || t.change === x;
-  const scope = before.tasks.filter((t) => targets.some((x) => hit(t, x)));
+  const scope = only ? before.tasks : before.tasks.filter((t) => targets.some((x) => hit(t, x)));
   const out = { ok: false, tasks: [], notDone: [], symbols: [], skipped: [], files: [], verified: false };
   const unknown = targets.filter((x) => !before.tasks.some((t) => hit(t, x)));
-  if (unknown.length || !scope.length) return { ...out, error: `no task or change ${(unknown.length ? unknown : [target]).map((x) => `"${x}"`).join(", ")}` };
+  if (!only && (unknown.length || !scope.length)) return { ...out, error: `no task or change ${(unknown.length ? unknown : [target]).map((x) => `"${x}"`).join(", ")}` };
   const done = scope.filter((t) => st(t.id) === "done");
   out.tasks = done.map((t) => t.id);
   out.notDone = scope.filter((t) => st(t.id) !== "done").map((t) => ({ id: t.id, status: st(t.id) }));
-  if (!done.length) return { ...out, error: `nothing to strip: ${out.notDone.map((t) => `${t.id} is ${t.status}`).join(", ")} (only done tasks)` };
+  if (!only && !done.length) return { ...out, error: `nothing to strip: ${out.notDone.map((t) => `${t.id} is ${t.status}`).join(", ")} (only done tasks)` };
 
   const picks = new Map(); // id -> task
   const hosts = methodHosts(index);
@@ -84,13 +87,26 @@ export async function strip(root, { target, dryRun = false, config } = {}) {
     const rows = new Set((task.symbols || []).map((s) => resolveWith(api, index, s.ref, s.file)?.id).filter(Boolean));
     for (const id of taskSymbolIds(index, task.id, task, api)) {
       const S = index.symbols[id];
-      if (!S?.docSpan || isTest(S) || picks.has(id) || !Object.entries(S.tags || {}).some(([k, v]) => STRIP_TAGS.has(k) && (Array.isArray(v) ? v.length : v != null))) continue;
+      if (only && !only.includes(id)) continue;
+      if (!S?.docSpan || isTest(S) || picks.has(id) || !hasTags(S)) continue;
       const open = (S.tags.task || []).filter((t) => st(t) !== "done");
       if (open.length) { out.skipped.push({ id, reason: `also @task ${open.map((t) => `${t} (${st(t)})`).join(", ")}` }); continue; }
       // a class counts through its methods; 0.29: a class without methods is data, a task symbol like a function
       if (!rows.has(id) && (S.kind !== "class" || isDataSymbol(index, id, hosts))) { out.skipped.push({ id, reason: `not in ### Symbols of ${task.id}: removing @task would drop it from the task` }); continue; }
       picks.set(id, task.id);
     }
+  }
+
+  if (only) {
+    // every id gets one answer: a pick, or one reason
+    const why = new Map(out.skipped.filter((s) => !picks.has(s.id)).map((s) => [s.id, s.reason]));
+    for (const id of only) {
+      const S = index.symbols[id];
+      if (picks.has(id) || why.has(id) || !S?.docSpan || isTest(S) || !hasTags(S)) continue;
+      const open = (S.tags.task || []).filter((t) => st(t) !== "done");
+      why.set(id, open.length ? `@task ${open.map((t) => `${t} (${st(t)})`).join(", ")}: only tags of done tasks go` : "it belongs to no done task");
+    }
+    out.skipped = [...why].map(([id, reason]) => ({ id, reason }));
   }
 
   const byFile = new Map();

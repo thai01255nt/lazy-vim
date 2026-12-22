@@ -32,8 +32,8 @@ Apply? (Y/n)
 - The legend line under the table gives each id its title (from the change's spec deltas; Plain replies in conventions).
 - `renumbered` non-empty (the dry run with `--renumber`, step 3) → one line per id `PWR-R5 → PWR-R7 (change folder rewritten)`.
 - `warnings` → ⚠️ lines. Nothing to merge (all `alreadyApplied`) → say so; Y only moves the folder.
-- One line above `Apply?`: `_Tip:_ before archiving, /hitl:tidy <id>` (optional, yours to run: tidy rewrites the
-  intents to one current contract per symbol and stops for `/hitl:approve <id> intent`; then `/hitl:archive <id>` again).
+- One line above `Apply?`: `_Tip:_ before archiving, /hitl:tidy <id> --args --concise` (optional, yours to run: rewrites the
+  docstrings and stops for `/hitl:approve <id> intent`; then `/hitl:archive <id>` again).
 - `DONE_BODY_DRIFT` warnings (preflight: a symbol of the change whose code moved since its task's done record) → one line
   `⚠️ drift since done: <symbols> — after archiving, /hitl:sync offers claim (into an open task) or accept` (never blocks).
 
@@ -69,8 +69,8 @@ On Y (or the chosen option):
   `_Trace:_ <cap>: R <reqs.covered>/<reqs.active> covered · scenarios <scenarios.withAc>/<scenarios.total> with AC` (no percentages).
 - Ticket tracker: archive never pushes and never closes the change's container (project, epic or milestone). Mapped tasks get their new `file=` marker on the next
   `/hitl:tickets push` (say so in one line only when `hitl-index tickets status --json` shows `enabled`).
-- One line: `_Tip:_ hitl-index strip <id>` (optional, yours to run: strip removes @task/@impl/@status/@prio/@dec/@risk
-  from the change's done functions, lock, drift and statuses unchanged). Never run strip yourself.
+- One line: `_Tip:_ /hitl:tidy <id>` (optional, yours to run: without a mode it only removes @task/@impl/@status/@prio/@dec/@risk
+  from the change's done functions, lock, drift and statuses unchanged). Never run tidy or strip yourself.
 - `archive.unblocked[]` (active changes that waited for this one) → one line each: `_Unblocked:_ <change> no longer waits`
   when `stillBlocked` is false; each `amend[]` item → `_Take in:_ <change> must take in <N-k> first → _Next:_ <apply>` (that change
   amends itself; this archived one is never edited).

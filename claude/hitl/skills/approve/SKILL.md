@@ -21,7 +21,7 @@ Arguments: `$ARGUMENTS`
 ## 1. Build the command
 Parse the arguments (whitespace or comma separated). The first token decides the form:
 - first token not `<KEY>-T<n>` and second token `intent` → **change form** (intent re-approval of a done change, e.g. after
-  `/hitl:tidy <id>`): change id = first token; remaining tokens → `--symbols a,b`.
+  `/hitl:tidy <id> --concise`): change id = first token; remaining tokens → `--symbols a,b`.
   `CMD = hitl-index approve --change <id> --stage intent [--symbols a,b] --by human` (exactly this shape; never `--force`,
   never `--by auto` or `human-override`: the hook refuses them). Go to step 2, skip step 3 and step 5.
 - first token not `<KEY>-T<n>` and second token `accept` → **change form, accept** (later drift on an archived change, from
@@ -117,7 +117,7 @@ Refused with a `_Waits:_ … waits for <other>` or `_From <other>:_ N-k` reason 
 another change): print it as is. `--ack` and `--force` do not release it; the ways out are in the reason
 (archive `<other>` first, take the note in, or the human dismisses it). Stop.
 Task approvals print `_Note_ acked for <T>: N-k` (JSON `acked`) and one `⚠️` line per JSON `warnings` item.
-`_Next:_` (change form): `hitl-index strip <change-id> --dry-run` (the user runs it; then `hitl-index strip <change-id>`).
+`_Next:_` (change form): commit, then `/hitl:tidy <change-id>` (removes the tags of the done tasks; the user runs it).
 `_Next:_` (accept): `hitl-index status --json` `.next.command`.
 _Next:_
 - skeleton → `/hitl:test <T>`

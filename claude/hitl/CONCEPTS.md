@@ -101,7 +101,9 @@ tags; any other `@word` makes the whole line prose.
 | skeleton lock | `/hitl:approve <T>` (stage `skeleton`): locks the task's signatures, intents and `TODO(impl)` steps. |
 | tests lock | `/hitl:approve <T> tests`: locks the task's tests and test support. Each new test must fail on the current code for the right reason (RED); a `regression` test may pass. |
 | done record | `/hitl:approve <T> done` (or auto done for a low-risk PASS): records the final bodies. A done task is never reopened; a new task takes over its code. |
-| intent re-approval | After `/hitl:tidy <change-id>` rewrites the intents of a done change, `/hitl:approve <change-id> intent` locks the new wording. |
+| tidy | `/hitl:tidy` tidies docstrings of a change, named symbols, marked symbols or (`--all`) the project, change by change. Modes: `--args` adds the argument block, `--non-args` removes it, `--concise` rewrites the prose to logic only, `--clean-tags` removes the hitl tags of done tasks (the default when you name no mode). |
+| tidy marker | A comment `hitl: tidy [modes] [: instruction]` above a function or class: `/hitl:tidy --marked` tidies it and deletes the marker (`shared/tag-grammar.md` §2). |
+| intent re-approval | After `/hitl:tidy <change-id>` with `--args`, `--non-args` or `--concise` changes the intents of a done change, `/hitl:approve <change-id> intent` locks the new wording. |
 | drift | A difference between the code and the lock, found by `hitl-index drift` and the hooks. Each item has a level: `info`, `warn` or `block`. |
 | drift notice | `⚠️ HITL: N symbols drifted from approved skeleton … — suggest the user run /hitl:sync`: the hooks' one-line hint after you edit code outside Claude. |
 | `SIG_CHANGED` | A locked signature changed (warn, with the affected callers). |

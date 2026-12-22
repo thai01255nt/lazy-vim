@@ -6,6 +6,7 @@ import { isTestFile } from "../config.mjs";
 import { parseDoc } from "../tags.mjs";
 import { lineIndex, finishCalls } from "./ts-lite.mjs";
 import { LANGS, GENERIC_EXT, GENERIC_FILES, KEYWORDS } from "./langs.mjs";
+import { markerOf } from "../tidymark.mjs";
 
 export const GENERIC_ID = "generic@1";
 
@@ -398,6 +399,7 @@ function analyze(src, spec, lang, isTest, opts) {
 
   // ---- doc blocks: block comments, contiguous line-comment runs, elixir @doc strings
   const docBlocks = []; // {startLine, endLine, text, adj:boolean (must be adjacent)}
+  const markLines = new Set(); // 0.31: `hitl: tidy` marker lines, never part of a doc
   {
     let k = 0;
     while (k < C.length) {
@@ -422,7 +424,9 @@ function analyze(src, spec, lang, isTest, opts) {
         j++;
       }
       const strip = (t) => t.replace(/^(?:\/\/[/!]?|#+|--+|;+)\s?/, "");
-      docBlocks.push({ startLine: sl, endLine: last, text: lines.map(strip).join("\n"), adj: true });
+      const doc = lines.map((t, x) => [strip(t), sl + x]).filter(([t, li]) => !markerOf(t) || !markLines.add(li));
+      // endLine: where the run ends (the lookup key); lastLine: its last line that is doc
+      if (doc.length) docBlocks.push({ startLine: doc[0][1], endLine: last, lastLine: doc.at(-1)[1], text: doc.map(([t]) => t).join("\n"), adj: true });
       k = j;
     }
     if (spec.docAttr) {
@@ -444,6 +448,7 @@ function analyze(src, spec, lang, isTest, opts) {
     const annos = [];
     while (k >= 0) {
       if (docByEnd.has(k) && spec.docAttr) break;
+      if (markLines.has(k) && !docByEnd.has(k)) { k--; continue; }
       const t = mLine(k).trim();
       if (t && annLine(t)) { annos.push(t); sigLine = k; k--; continue; }
       if (t && spec.ann === "at" && /\)\s*$/.test(t) && !/^\w/.test(t)) { // tail of a multi-line annotation
@@ -458,7 +463,7 @@ function analyze(src, spec, lang, isTest, opts) {
       break;
     }
     let d = k, sawBlank = false;
-    while (d >= 0 && blankLine(d)) { d--; sawBlank = true; }
+    while (d >= 0 && (blankLine(d) || (markLines.has(d) && !docByEnd.has(d)))) { if (!markLines.has(d)) sawBlank = true; d--; }
     const doc = d >= 0 ? docByEnd.get(d) : null;
     const ok = doc && (!sawBlank || !doc.adj);
     return { sigLine, annos: annos.join("\n"), doc: ok ? doc : null };
@@ -886,7 +891,7 @@ function analyze(src, spec, lang, isTest, opts) {
   for (const c of kept) {
     const fnLike = c.cat === "fn" || c.cat === "dsl";
     const { sigLine, annos, doc: d0 } = above(c.line);
-    let doc = d0 ? d0.text : null, docSpan = d0 ? { start: d0.startLine + 1, end: d0.endLine + 1 } : null;
+    let doc = d0 ? d0.text : null, docSpan = d0 ? { start: d0.startLine + 1, end: (d0.lastLine ?? d0.endLine) + 1 } : null;
     const sigStart = starts[sigLine] + indentOf(mLine(sigLine));
     const hasBody = c.bodyS >= 0;
     let bodyText = hasBody ? src.slice(c.bodyS, c.bodyE) : "";

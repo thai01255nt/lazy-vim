@@ -393,10 +393,33 @@ async function approveGate(root, input, R, rawCmd) {
   allow(`HITL approve token for this /hitl:approve${bind.kind === "change" ? ` ${bind.change} ${bind.stage}` : ""} (one use)`);
 }
 
+/**
+ * 0.31 tidier (/hitl:tidy): only Read, Grep, Glob and Edit, and an Edit may change only the docstring prose and argument
+ * blocks of the targets in the run file `hitl-index tidy start` wrote (lib/tidycheck.mjs, the same comparison `tidy verify` runs).
+ * Fails closed: no run, no project, an unknown file or text that cannot be parsed is a deny (also on a crash, see run()).
+ */
+async function tidierGate(input, tool) {
+  if (READ_TOOLS.has(tool)) silent();
+  if (tool !== "Edit") deny("tidier may use only Read, Grep, Glob and Edit");
+  const abs = toolPath(input);
+  const root = findRootSync(abs ? path.dirname(abs) : input.cwd);
+  if (!root) deny("tidier edits only files of a hitl project");
+  const a = await api(), T = await import("../lib/tidycheck.mjs");
+  const config = await a.loadConfig(root), rel = relPath(root, abs);
+  let old = null;
+  try { old = fs.readFileSync(abs, "utf8").replace(/\r\n/g, "\n"); } catch { /* not a readable file */ }
+  const next = old === null ? null : applyEdit(old, input.tool_input || {}, tool);
+  const why = await T.guardEdit({ root, file: rel, next, run: await a.readJson(T.runFile(root), null), api: a, config });
+  if (why) deny(`Not a tidy edit: ${why}`);
+  silent();
+}
+const tidierFails = (input, why) => { if (role(input) === "tidier" && !READ_TOOLS.has(input.tool_name)) deny(`Not a tidy edit: ${why}, so it is refused`); };
+
 async function main(input) {
   const tool = input.tool_name;
   if (!tool) silent();
   const R = role(input);
+  if (R === "tidier") await tidierGate(input, tool);
   const cmd = tool === "Bash" ? String((input.tool_input || {}).command || "") : "";
 
   // 0. Bash writes to protected hitl files (every role; cheap: only commands naming .hitl are parsed)
@@ -610,4 +633,4 @@ async function changeWaitOf(root, lock, Ts) {
   return null;
 }
 
-run(main, { watchdogMs: 18000 });
+run(main, { watchdogMs: 18000, onFail: tidierFails });

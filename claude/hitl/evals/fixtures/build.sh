@@ -36,6 +36,13 @@
 #                   ### Symbols row carries `notest: one-line wrapper`, and format_cents (a plain row), todo
 #         notest-skel = data + ORD-T2 with plain rows and its skeleton (three stubs, one skipped test stub for AC1) approved
 #                   by the human, so /hitl:test ORD-T2 runs with the user's request that format_order_id needs no test
+#         args      = data + ORD-T2 (delivery fee, 0.31): the enum DeliverySpeed, the constants holder FeeRates and the
+#                   function delivery_fee with four inputs, all in a new app/fees.py, todo
+#         tidy      = Python, a change feat-delivery-fee with DLV-T1 done (delivery_fee: arguments only in prose; parcel_count:
+#                   an Args: block and prose that repeats it; refund_share: 2 arguments, prose only), DLV-T2 open
+#                   (gift_wrap_fee) and split_fee without tags or docstring (0.31, /hitl:tidy)
+#         tidy-marked = tidy + uncommitted markers: three to do (one with a wording instruction, one that asks to rename a
+#                   parameter) and one on the open gift_wrap_fee
 #         churn-overlap = churn + two unlinked active changes on the same code (0.13.1, /hitl:overlap): feat-waive (premium
 #                   customers settle without the fee: contradicts FEE-R1) and feat-report (the monthly report shows the fee
 #                   of each settlement), both with a task on settle in src/settle.ts
@@ -167,7 +174,7 @@ case "$kind" in
       CLI note apply --change feat-fee N-1 --impact FEE-R1.S2=behaviour --from "/hitl:plan feat-fee amend N-1" >/dev/null
     fi
     gitc ;;
-  data|data-skel|notest|notest-skel)
+  data|data-skel|notest|notest-skel|args)
     cp -R "$HERE/data-app/." "$dest/"
     cd "$dest"
     if [ "$kind" = notest ] || [ "$kind" = notest-skel ]; then
@@ -185,6 +192,24 @@ case "$kind" in
         '' '### Test plan' '| ac | test | kind | oracle | seam | author |' '|----|------|------|--------|------|--------|' \
         '| AC1 | new: the id or the total on the line is wrong | example | spec | receipt_line | test-author |' >> .hitl/changes/feat-order-status/tasks.md
     fi
+    if [ "$kind" = args ]; then
+      printf '%s\n' '' '## ORD-T2 Delivery fee of an order' \
+        '- prio: P2 | risk: low | impl: agent | blocked-by: none | status: todo' \
+        '**Why**: the shop charges delivery by weight and speed' '' '### Acceptance criteria' \
+        '- [ ] ORD-T2.AC1 Given an order of 2000 cents that weighs 1500 grams, standard delivery and no discount When its delivery fee is made Then it is 400 cents: 300 cents per order plus 50 cents for each started kilogram' \
+        '- [ ] ORD-T2.AC2 Given the same order with express delivery (next day instead of three to five days) When its delivery fee is made Then it is 900 cents: express adds 500 cents' \
+        '- [ ] ORD-T2.AC3 Given an item total of 5000 cents or more and standard delivery When its delivery fee is made Then it is 0' \
+        '- [ ] ORD-T2.AC4 Given a member discount of 10 percent When a delivery fee of 400 cents is made Then it is 360 cents; an order without a member has no discount' \
+        '' '### Symbols' \
+        '1. [ ] `DeliverySpeed` | new | `app/fees.py` | impl: agent | creates file; standard or express, stored as lower-case strings' \
+        '2. [ ] `FeeRates` | new | `app/fees.py` | impl: agent | class of constants: fee per order, fee per started kilogram, express surcharge, item total from which standard delivery is free' \
+        '3. [ ] `delivery_fee` | new | `app/fees.py` | impl: agent | the delivery fee in cents from the item total, the weight, the speed and the optional member discount' \
+        '' '### Test plan' '| ac | test | kind | oracle | seam | author |' '|----|------|------|--------|------|--------|' \
+        '| AC1 | new: a started kilogram is not charged | example | spec | delivery_fee | test-author |' \
+        '| AC2 | new: express costs the same as standard | example | spec | delivery_fee | test-author |' \
+        '| AC3 | new: an order at the free limit still pays | example | spec | delivery_fee | test-author |' \
+        '| AC4 | new: the discount is not applied | example | spec | delivery_fee | test-author |' >> .hitl/changes/feat-order-status/tasks.md
+    fi
     CLI init --json >/dev/null; CLI index --all >/dev/null
     if [ "$kind" = data-skel ]; then
       cp -R "$HERE/data-skel/." .
@@ -198,6 +223,18 @@ case "$kind" in
       CLI status --sync-tags >/dev/null
     fi
     gitc ;;
+  tidy|tidy-marked)
+    cp -R "$HERE/tidy-app/." "$dest/"
+    cd "$dest"
+    CLI init --json >/dev/null; CLI index --all >/dev/null
+    for s in skeleton done; do HITL_E2E=1 CLI approve DLV-T1 --stage $s --by human --force >/dev/null; done
+    CLI index --all >/dev/null
+    gitc
+    if [ "$kind" = tidy-marked ]; then
+      sed -i -e 's/^def delivery_fee/# hitl: tidy args concise: say what happens without a discount\n&/' \
+        -e 's/^def parcel_count/# hitl: tidy concise: rename the parameter max_weight to limit, it reads better\n&/' \
+        -e 's/^def refund_share/# hitl: tidy concise\n&/' -e 's/^def gift_wrap_fee/# hitl: tidy concise\n&/' app/delivery.py
+    fi ;;
   lua)
     cp -R "$HERE/lua-app/." "$dest/"
     (cd "$dest" && CLI init --json >/dev/null && CLI index --all >/dev/null)

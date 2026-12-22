@@ -19,6 +19,8 @@ import sys
 import tokenize
 
 STUB = re.compile(r"raise\s+NotImplementedError\s*\(\s*[rRbBuUfF]*(\"\"\"|'''|\"|')TODO\(impl\)")
+# a `hitl: tidy` marker line (scripts/lib/tidymark.mjs) is never part of a constant's comment doc
+TIDY_MARK = re.compile(r"#+\s*hitl:\s*tidy(?![a-z0-9])", re.I)
 SKIP_DECO = re.compile(r"(^|\.)(skip\w*|xfail|expectedFailure)$")
 CONST_NAME = re.compile(r"^_*[A-Z][A-Z0-9_]*$")
 
@@ -320,7 +322,8 @@ def parse_file(f, test_file):
         lines = []
         n = st.lineno - 1
         while n >= 1 and n in full_comments and not full_comments[n].startswith("#!"):
-            lines.append(n)
+            if not TIDY_MARK.match(full_comments[n]):
+                lines.append(n)
             n -= 1
         if not lines:
             return None, None, st.end_lineno

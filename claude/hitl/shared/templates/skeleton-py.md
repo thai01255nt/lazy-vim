@@ -4,13 +4,14 @@ Rules: every target symbol gets intent docstring + reserved tags + numbered `# T
 Data (an enum, a dataclass, a module constant) is the exception: written complete, see § Data.
 The sentinel MUST be `raise NotImplementedError("TODO(impl): <ref>")` (the adapter detects it).
 Tag lines contain only reserved tags (see `../tag-grammar.md`). Keep full type hints.
+When an `Args:` block is needed and what a class docstring holds: `../tag-grammar.md` §2 "Arguments", "Class docstrings".
 Step wording: each numbered step is a short intent label that says WHAT the block does (2-8 words, e.g.
 `1. parse args`, `3. validate billing stream key type`), not pseudo-code that restates the line below it. It stays in
 the code as the `n.` comment after implementation, so write it for a reader of the finished code. Add a short "why"
 only when it is not obvious (`3. validate stream key type (before any write: no rollback)`). Rules, edge cases and
 error behaviour belong in the intent docstring (the test-author's contract), not in the steps. No ids (`<KEY>-T<n>`, `<KEY>-D<n>`, spec
 ids) in steps. Numbered step comments inside classes/enums are deleted after implementation (only function bodies
-keep them).
+keep them); a comment that says what a member means stays.
 
 ## Function / method stub (exact shape)
 
@@ -28,6 +29,28 @@ def apply_discount(order: Order, pct: Decimal) -> Order:
     # TODO(impl): 1. validate pct range
     # TODO(impl): 2. skip an already discounted order
     raise NotImplementedError("TODO(impl): apply_discount")
+```
+
+With 3 or more parameters, or one whose meaning its name and type do not give, an `Args:` block lists every parameter:
+
+```py
+def quote_shipping(order: Order, weight_grams: int, *, express: bool = False, coupon: str | None = None) -> int:
+    """Price the delivery of one order, in cents.
+
+    A free-delivery coupon beats every other rule; an unknown coupon is ignored.
+
+    Args:
+        order: only its destination counts, never its item prices.
+        weight_grams: packed weight; 0 for a digital order.
+        express: next-day delivery, charged on top of the normal price.
+        coupon: code as the customer typed it; None when none was entered.
+
+    @task PWR-T2 @impl agent @status skeleton @prio 3
+    @concurrency none
+    """
+    # TODO(impl): 1. apply a free-delivery coupon
+    # TODO(impl): 2. price by weight and speed
+    raise NotImplementedError("TODO(impl): quote_shipping")
 ```
 
 `@dec <KEY>-D<n>` (optional, 0–3 per task): only on symbols that embody a design decision (change `design.md`, cited in the task's **Why**) whose _cost if wrong_ matters.
@@ -96,7 +119,20 @@ class PaymentMethod(Enum):
     @task PWR-T5 @impl agent @status skeleton @prio 1
     """
     CARD = "card"
+    """Charged when the order is placed."""
     BANK_TRANSFER = "bank_transfer"
+    """The order waits until the money arrives."""
+
+
+class RetryLimits:
+    """Limits of the payment retries; every wait is in seconds.
+
+    @task PWR-T5 @impl agent @status skeleton @prio 3
+    """
+    MAX_ATTEMPTS: Final = 5
+    """Attempts before the payment is given up, the first one included."""
+    FIRST_WAIT_S: Final = 2
+    """Wait before the second attempt; it doubles after each failure."""
 
 
 MAX_ITEMS_PER_ORDER: Final = 50
