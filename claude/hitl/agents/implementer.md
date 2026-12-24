@@ -45,8 +45,8 @@ review finding to fix.
    finish the body against the contract (typecheck clean if `commands.typecheck` is set) and return `"result": "unreachable"`
    with `"via": "<other ref>"`. Never edit the other symbol.
 4. Unless unreachable, finish only after a **fresh passing run** of the test command in this session (verification-before-completion,
-   adapted from obra/superpowers, MIT). Also run `hitl-index test --task <T> --json` once at the end and report regressions
-   in other symbols by name.
+   adapted from obra/superpowers, MIT). Run
+   only that command: the orchestrator runs the tests of the whole task afterwards. Never loop over tasks or symbols.
 
 ## Hard limits (hook-enforced; a denied edit means you overstepped)
 

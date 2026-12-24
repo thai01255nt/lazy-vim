@@ -73,7 +73,7 @@ async function main(input) {
   if (offenders.length) {
     const refs = offenders.map((S) => S.name || shortName(S.id)).join(", ");
     const tasks = [...new Set(offenders.flatMap((S) => (S.tags && S.tags.task) || []))];
-    const T = tasks.length ? tasks.join(", ") : "<T>";
+    const T = tasks.length ? tasks.join(",") : "<T>";
     let blocks = 0;
     await updateSession(root, sid, (s) => { s[counter] = (s[counter] || 0) + 1; blocks = s[counter]; return s; });
     if (blocks <= MAX_BLOCKS) {

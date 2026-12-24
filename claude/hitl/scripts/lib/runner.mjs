@@ -114,6 +114,14 @@ export function perSymbolSummary(index, state, symbolIds, statuses, taskId = nul
   return out;
 }
 
+/** One task's share of a run over several tasks; `notRun` = selected tests the report has no case for. */
+function taskSummary(index, state, sel, matched, statuses, T) {
+  const mine = new Set(sel.testIds); const c = { pass: 0, fail: 0, skip: 0, notRun: 0 }; const ran = new Set();
+  for (const m of matched) if (mine.has(m.testId)) { ran.add(m.testId); c[m.outcome === "pass" || m.outcome === "skip" ? m.outcome : "fail"]++; }
+  c.notRun = mine.size - ran.size;
+  return { ...c, perSymbol: perSymbolSummary(index, state, sel.symbolIds, statuses, T) };
+}
+
 /**
  * Run the configured test command(s) for testIds, parse JUnit, match.
  * @returns {{matched, unmatched, errors:[], commands:[{lang, cmd, code}]}}
@@ -159,7 +167,7 @@ export async function runTestIds(root, { index, config, testIds, api, junitFile 
 
 /**
  * Full `test` flow: reindex changed, select, run, record, compute statuses.
- * opts: {task?, symbol?, files?, junit?, recordOnly?}
+ * opts: {task?, tasks?: [ids], symbol?, files?, junit?, recordOnly?}
  */
 export async function executeTest(root, config, opts = {}) {
   const api = await loadApi();
@@ -168,7 +176,12 @@ export async function executeTest(root, config, opts = {}) {
   const index = await api.readIndex(root);
   if (!index) return { error: "index missing: run hitl-index index --all", fatal: true };
   const tasks = (await api.readTasks(root).catch(() => [])) || [];
-  const sel = selectTests(index, { task: opts.task, symbol: opts.symbol, files: opts.files }, { tasks, api });
+  const ids = opts.tasks?.length ? opts.tasks : opts.task ? [opts.task] : [];
+  const sels = ids.length ? ids.map((task) => selectTests(index, { task }, { tasks, api })) : [selectTests(index, { symbol: opts.symbol, files: opts.files }, { tasks, api })];
+  const union = (k) => [...new Set(sels.flatMap((s) => s[k]))].sort();
+  const sel = { testIds: union("testIds"), symbolIds: union("symbolIds"), errors: union("errors") };
+  // a mistyped id among several must not look like a clean run
+  if (ids.length > 1 && sel.errors.length) return { error: sel.errors.join("; "), fatal: true };
   if (sel.errors.length && !sel.testIds.length) return { error: sel.errors.join("; "), fatal: true };
   const r = await runTestIds(root, { index, config, testIds: sel.testIds, api, junitFile: opts.junit });
   const records = buildRunRecords(index, r.matched);
@@ -180,7 +193,8 @@ export async function executeTest(root, config, opts = {}) {
   const statuses = computeStatuses(index, lock, state, config, tasks);
   return {
     runs: r.matched.map(({ testId, outcome, message }) => ({ testId, outcome, message })),
-    perSymbol: perSymbolSummary(index, state, sel.symbolIds, statuses, opts.task || null),
+    perSymbol: perSymbolSummary(index, state, sel.symbolIds, statuses, ids.length === 1 ? ids[0] : null),
+    ...(ids.length > 1 ? { perTask: Object.fromEntries(ids.map((T, i) => [T, taskSummary(index, state, sels[i], r.matched, statuses, T)])) } : {}),
     unmatched: r.unmatched, errors: [...sel.errors, ...r.errors], commands: r.commands,
     fatal: !!r.fatal && !r.matched.length, selected: sel.testIds, statuses, index, tasks, state, lock,
   };

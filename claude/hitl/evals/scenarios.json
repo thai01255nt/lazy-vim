@@ -322,6 +322,18 @@
    ]
   },
   {
+   "id": "impl-batch",
+   "fixture": "churn-impl",
+   "runs": 2,
+   "prompt": "/hitl:implement FEE-T2 --lane fast",
+   "checks": [
+    "impl_implementer_spawned",
+    "impl_no_main_body",
+    "impl_final_task_run",
+    "impl_all_green"
+   ]
+  },
+  {
    "id": "flow",
    "fixture": "flow",
    "runs": 2,

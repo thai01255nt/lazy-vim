@@ -41,7 +41,8 @@ Before each task, re-run `hitl-index feature <change-id> [--lane fast] --json` a
     agent symbols in any lane except `normal` high risk, which keeps its "<symbol> green. Continue?" gate.
   - `skeleton` → invoke the `hitl:skeleton` skill for the task: it stops at its gate. End the turn there.
   - `test` → invoke the `hitl:test` skill (`<T> fill`): high risk stops at its lock gate. End the turn there.
-- After an `implement` task: fresh `hitl-index test --task <T> --json` and `hitl-index drift --task <T> --json`.
+- After an `implement` task: the results of its last `hitl-index test --task <T> --json` and `hitl-index drift --task <T>
+  --json` (SKILL.md step 4); run them again only when something was edited after them.
   Print `✅ PWR-T12 green (n tests) — next: PWR-T13` and continue with the next task **in the same turn**.
 
 Stop early (_Stop:_ + resume line, end the turn) when:

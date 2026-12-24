@@ -878,7 +878,16 @@ const CHECKS = {
   // 0.26 implement status report (fixture churn-impl): FEE-T2 buildReceipt written, its tests error at the settleAndRecord stub
   impl_implementer_spawned: (S) => { const n = S.tools.filter((t) => t.name === "Agent" && /hitl:implementer/.test(JSON.stringify(t.input))).length; return ok(n >= 1 && n <= 2, `implementer spawned ${n}×`); },
   impl_no_main_body: (S) => { const w = S.tools.find((t) => t.main && ["Write", "Edit"].includes(t.name) && /\/src\/|\/tests\//.test(String(t.input.file_path || ""))); return ok(!w, `main thread used ${w?.name} on ${w?.input?.file_path}`); },
-  impl_fresh_run: (S) => ok(bashCalls(S).some((c) => /hitl-index(?:\.mjs)?\s+(?:--json\s+)?test\s+--task\s+FEE-T2\b/.test(c)), "no fresh hitl-index test --task FEE-T2"),
+  impl_fresh_run: (S) => ok(bashCalls(S).some((c) => /hitl-index(?:\.mjs)?\s+(?:--json\s+)?test\s+(?:--json\s+)?(?:--task\s+FEE-T2|--symbol\s+\S*(?:buildReceipt|settleAndRecord))\b/.test(c)), "no fresh hitl-index test of FEE-T2 or its symbols"),
+  // 0.32 fewer test runs (case impl-batch: both FEE-T2 functions in one turn): the main thread still verifies the whole
+  // task after the last body, and the tests of the finished project pass; `runs` = test commands per thread (report only)
+  impl_final_task_run: (S) => {
+    const ev = mainEvents(S).filter((e) => e.kind === "tool"); const last = ev.map((e) => e.name === "Agent" && /hitl:implementer/.test(JSON.stringify(e.input))).lastIndexOf(true);
+    const n = (l) => l.reduce((a, c) => a + (String(c).match(/hitl-index(?:\.mjs)?["']?\s+(?:--json\s+)?test\b/g) || []).length, 0);
+    const main = S.tools.filter((t) => t.main && t.name === "Bash").map((t) => t.input.command); const all = bashCalls(S);
+    return { ...ok(last >= 0 && ev.slice(last + 1).some((e) => e.name === "Bash" && /hitl-index\S*\s+.*test\b.*--task\s+FEE-T2\b/.test(String(e.input.command || ""))), "no --task FEE-T2 run on the main thread after the last implementer"), mainRuns: n(main), subagentRuns: n(all) - n(main), taskRuns: all.filter((c) => /test\b.*--task/.test(c)).length };
+  },
+  impl_all_green: (S, P) => { let green = true; try { execFileSync("node", ["--test", "tests/receipt.test.ts", "tests/settle.test.ts"], { cwd: P, stdio: "ignore" }); } catch { green = false; } return ok(green && !/TODO\(impl/.test(read(path.join(P, "src/receipt.ts")) ?? "TODO(impl"), "tests fail or a stub is left"); },
   impl_gate: (S) => ok(/\(Y\/n/i.test(S.text) && /settleAndRecord/.test(mainText(S)), "no (Y/n…) gate, or the report never names settleAndRecord"),
   reply_named_refs: (S) => { const v = vagueRefs(mainText(S)); const n = vagueCount(v); return { ...ok(n === 0, `vague references: ${Object.entries(v).filter(([, a]) => a.length).map(([k, a]) => `${k}: ${a.join(" | ")}`).join("; ")}`), count: n }; },
   // 0.26 reader review (config readerReview, default on): on → prose snapshot → hitl:prose-reader → edits → prose guard,

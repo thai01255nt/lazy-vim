@@ -94,6 +94,17 @@ Khi plugin bật, `bin/hitl-index` nằm trên PATH của Bash tool. Ngoài Clau
 
 Bắt đầu trong một project: `/hitl:setup` (tạo `.hitl/`, dò lệnh test/lint/typecheck, index lần đầu).
 
+### Nâng cấp từ 0.31.0
+
+0.32.0: **Bớt chạy test trùng.** Trên một project thật, 72% thời gian chạy test là các vòng lặp gọi `hitl-index test` cho
+từng task, trong khi các task dùng chung phần lớn test.
+- `hitl-index test --task T1,T2` (hoặc `--task T1 T2`) chạy nhiều task bằng một lệnh test; test dùng chung chỉ chạy một
+  lần. JSON có thêm `perTask` (pass, fail, skip, notRun, perSymbol của từng task). Một task thì output như cũ. Một id sai
+  trong danh sách là lỗi và không test nào chạy.
+- `/hitl:implement`: sau mỗi hàm chỉ chạy test của hàm đó (`--symbol`); cả task chạy một lần sau hàm cuối. Implementer
+  không chạy lại cả task nữa. Hệ quả: lỗi mà một hàm gây ra cho hàm khác của task có thể chỉ lộ ra ở lần chạy cuối.
+- Lời nhắc của Stop hook ghi các task theo dạng chạy được bằng một lệnh.
+
 ### Nâng cấp từ 0.30.2
 
 0.31.0: **Docstring: tham số theo Google style, nghĩa của từng thành viên đặt cạnh thành viên đó.** Trước đây

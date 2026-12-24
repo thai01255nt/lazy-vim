@@ -30,6 +30,9 @@ No task id → take the first frontier task from `hitl-index status --json` (`.n
 - **No completion claim without a fresh `hitl-index test` run in this turn** (verification-before-completion).
   "Implementer said green" is a claim, not evidence. Re-run.
 - One function at a time. Each function ends with a fresh test result printed to the user.
+- **Run no test twice on the same code.** After one function only its own tests (`--symbol <ref>`), the whole task once at
+  the end. Several tasks → one command, `hitl-index test --task T1,T2` (a test they share runs once; `perTask` holds
+  each result), never a loop over tasks. Nothing edited since a run of this turn → read that result, do not run again.
 - Step comments the implementer writes state the current intent only, also on a symbol an amendment changed: no history
   words ("previously", "now returns", "no longer", "changed from … to"; drift `INTENT_HISTORY`); the history lives in
   the spec delta, design.md Changelog, the amend brief, tasks.md and git (`${CLAUDE_PLUGIN_ROOT}/shared/tag-grammar.md` §2).
@@ -178,7 +181,9 @@ one syncs the tags and continues with the next symbol).
 ## Step 4 — Verify (fresh evidence) and report
 
 After each symbol (low risk: after the batch, plus once per symbol in the summary):
-1. `hitl-index test --task <T> --json` — **fresh run**. Read `perSymbol` and `runs`. Any `unmatched` → ⚠️ list them.
+1. A **fresh run**: `hitl-index test --symbol <ref> --json` while other agent symbols of the list are still to write;
+   `hitl-index test --task <T> --json` after the last one and after a batch (it also shows a regression in an earlier
+   symbol). Read `perSymbol` and `runs`. Any `unmatched` → ⚠️ list them.
 2. `hitl-index drift --task <T> --json` — surface `warn`/`block` items (e.g. ORPHAN helper without tags, SIG_CHANGED).
    `CALLS_UNDECLARED` (info) is expected when the implementer marked `// REUSE:`; mention it once.
 3. `hitl-index status <T> --sync-tags` (tooling rewrites `@status` and the tasks md boxes; you never do).
@@ -196,7 +201,7 @@ Red after a `green` claim → treat as `stuck` (print both claims and evidence; 
 
 ## Step 5 — Finish
 
-When every task symbol is green in a fresh run **in this turn**: `✅ PWR-T12: all functions green (n tests)` and
+When every task symbol is green in a fresh `--task` run **in this turn** (step 4's last run counts when nothing was edited after it): `✅ PWR-T12: all functions green (n tests)` and
 `_Next:_ /hitl:review <T>`. A high-risk task with a mutation command configured (`hitl.config.json`
 `commands.mutation`) needs mutation testing before its review passes (`mutationRequired: "high"`, the default):
 `_Next:_ /hitl:test <T> mutate`, then `/hitl:review <T>`.
