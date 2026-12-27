@@ -61,3 +61,19 @@ test("parseSources works without writing; python import resolution", async () =>
   assert.equal(resolveImport("tests/t.py", "orders", "py", has), "orders.py");
   assert.equal(resolveImport("src/a.ts", "./b.js", "ts", (p) => p === "src/b.ts"), "src/b.ts");
 });
+
+test("0.32.1: object.__setattr__ is the built-in, not the only project method of that name (before and after its deletion)", async () => {
+  const root = makeProject();
+  write(root, "app/box.py", "class SecretBox:\n    def __setattr__(self, name, value):\n        self.__dict__[name] = value\n");
+  write(root, "app/util.py", 'def hide(cls):\n    def set_hidden(self, name, value):\n        object.__setattr__(self, name, value)\n    cls.__setattr__ = set_hidden\n\n\ndef real(box):\n    box.__setattr__("a", 1)\n');
+  await updateIndex(root, null, { full: true });
+  const M = "app/box.py#SecretBox.__setattr__";
+  let idx = await readIndex(root);
+  assert.deepEqual(idx.symbols[M].callers, ["app/util.py#real"]);
+  assert.deepEqual(idx.symbols["app/util.py#hide"].callees, []);
+  assert.deepEqual(idx.symbols["app/util.py#hide"].unresolvedCalls, ["object.__setattr__"]);
+  write(root, "app/box.py", "class SecretBox:\n    pass\n");
+  const drift = (await updateIndex(root, ["app/box.py"])).drift;
+  const hit = drift.items.find((i) => i.code === "DELETED_REFERENCED" && i.symbol === M);
+  assert.deepEqual(hit?.affected, ["app/util.py#real"], "only the real call");
+});

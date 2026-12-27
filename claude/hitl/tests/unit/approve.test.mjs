@@ -277,6 +277,19 @@ test("referencesTo: calls through super never reference a deleted method (any la
   assert.ok(!isSuperCall("superUser.x") && !isSuperCall("self.super") && !isSuperCall("obj.__init__"));
 });
 
+test("referencesTo: a dunder of a built-in Python class is not a reference to a deleted project method; real calls still are", () => {
+  const index = { symbols: {
+    "a.py#hide": { file: "a.py", unresolvedCalls: ["object.__setattr__", "dict.__setitem__", "setattr"] },
+    "b.py#direct": { file: "b.py", unresolvedCalls: ["SecretBox.__setattr__"] },
+    "c.py#via_value": { file: "c.py", unresolvedCalls: ["box.__setattr__"] },
+    "d.py#variable": { file: "d.py", unresolvedCalls: ["object.save"] },
+  } };
+  const none = () => null;
+  assert.deepEqual(referencesTo(index, "gone.py#SecretBox.__setattr__", none), ["b.py#direct", "c.py#via_value"]);
+  assert.deepEqual(referencesTo(index, "gone.py#Store.save", none), ["d.py#variable"], "object can be a variable: only dunders are skipped");
+  assert.deepEqual(referencesTo(index, "gone.py#object.__setattr__", none), ["a.py#hide", "b.py#direct", "c.py#via_value"], "a project class with the built-in's name");
+});
+
 // ---------------------------------------------------------------- intent stage (approve --change <id> --stage intent)
 const NOW2 = "2026-11-01T00:00:00.000Z";
 const TCH = TASKS.map((t) => ({ ...t, change: "feat-u" }));

@@ -6,6 +6,12 @@ const GLOBALS = new Set(["console", "Math", "JSON", "Object", "Array", "Promise"
   "Symbol", "Buffer", "window", "document", "globalThis", "os", "sys", "re", "json", "math", "str", "list", "dict", "set", "tuple", "super"]);
 const TS_EXTS = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"];
 
+/**
+ * A dunder called on a built-in Python class (`object.__setattr__(self, …)`, `dict.__getitem__(d, k)`): the built-in
+ * method itself, never a project method with the same last name. Only dunders, because `object` or `type` can be a variable.
+ */
+export const isBuiltinDunderCall = (u) => /^(?:object|type|dict|list|set|frozenset|tuple|str|bytes|int|float|bool|BaseException|Exception)\.__\w+__$/.test(u);
+
 export const fileOfId = (id) => id.slice(0, id.indexOf("#"));
 export const nameOfId = (id) => id.slice(id.indexOf("#") + 1);
 
@@ -142,7 +148,7 @@ export function buildGraph(index) {
     if (!id && ns.get(F)?.get(q)) { const cand = `${ns.get(F).get(q)}#${name}`; id = callable(cand) ? cand : null; }
     if (!id && /^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*$/.test(q) && !/^(this|self)\./.test(q)) id = member(resolveClass(q, F), name);
     if (id) return { id };
-    if (GLOBALS.has(q.split(".")[0])) return null;
+    if (GLOBALS.has(q.split(".")[0]) || isBuiltinDunderCall(`${q}.${name}`)) return null;
     const u = unique(methods, name);
     return u ? { id: u, approx: true } : null;
   };

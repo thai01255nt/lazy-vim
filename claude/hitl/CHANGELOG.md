@@ -94,6 +94,14 @@ Khi plugin bật, `bin/hitl-index` nằm trên PATH của Bash tool. Ngoài Clau
 
 Bắt đầu trong một project: `/hitl:setup` (tạo `.hitl/`, dò lệnh test/lint/typecheck, index lần đầu).
 
+### Nâng cấp từ 0.32.0
+
+0.32.1: **Sửa báo động sai `DELETED_REFERENCED` với `object.__setattr__`.** Xóa một method như `SecretBox.__setattr__` rồi
+gọi `object.__setattr__(…)` ở chỗ khác từng bị coi là vẫn dùng method đã xóa, nên review fail và approve từ chối. Lời
+gọi dunder trên class có sẵn của Python (`object`, `dict`, `type`…) giờ không còn bị nối với method của project, cả khi
+kiểm tra method đã xóa lẫn trong danh sách callers/callees. Lời gọi thật (`SecretBox.__setattr__`, `box.__setattr__`) vẫn
+bị báo. Chạy `hitl-index index --all` một lần nếu muốn callers/callees cũ được tính lại ngay.
+
 ### Nâng cấp từ 0.31.0
 
 0.32.0: **Bớt chạy test trùng.** Trên một project thật, 72% thời gian chạy test là các vòng lặp gọi `hitl-index test` cho
