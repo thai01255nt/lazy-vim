@@ -77,3 +77,16 @@ test("0.32.1: object.__setattr__ is the built-in, not the only project method of
   const hit = drift.items.find((i) => i.code === "DELETED_REFERENCED" && i.symbol === M);
   assert.deepEqual(hit?.affected, ["app/util.py#real"], "only the real call");
 });
+
+test("0.32.2: @covers and @calls name the body of an overloaded function by its ~n suffix", async () => {
+  const root = makeProject();
+  write(root, "app/store.py", "from typing import overload\n\n\nclass Store:\n    @overload\n    def put(self, a: int) -> int: ...\n    @overload\n    def put(self, a: str) -> str: ...\n    def put(self, a):\n        return a\n\n\ndef use(s):\n    \"\"\"@calls Store.put~3\"\"\"\n    return s\n");
+  write(root, "tests/test_store.py", 'from app.store import Store\n\n\ndef test_put():\n    """@covers Store.put~3, Store.put~x"""\n    assert Store().put(1) == 1\n\n\ndef test_gone():\n    """@covers Store.put~9"""\n    assert Store().put(1) == 1\n');
+  await updateIndex(root, null, { full: true });
+  const S = (await readIndex(root)).symbols;
+  const t = S["tests/test_store.py#test_put"];
+  assert.deepEqual(t.test.coversResolved, ["app/store.py#Store.put~3"]);
+  assert.deepEqual(t.tags.extra, { covers: ["Store.put~x"] }, "only a number is a suffix");
+  assert.deepEqual(S["tests/test_store.py#test_gone"].test.coversResolved, []);
+  assert.deepEqual(S["app/store.py#use"].tags.calls, ["Store.put~3"]);
+});

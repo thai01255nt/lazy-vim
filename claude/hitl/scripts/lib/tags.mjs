@@ -7,7 +7,8 @@ const ACID = AC_ID_RE;
 // `@dec PWR-D1` (a change's design decision); a bare `D-n` stays valid only for a v0.5 planning file's decision
 const DECID = { test: (x) => DEC_ID_RE.test(x) || LEGACY_DEC_RE.test(x) };
 const LEGACY = { task: LEGACY_TASK_RE, ac: LEGACY_AC_RE };
-const REF = /^(?:[\w./@-]+#)?[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/;
+// `~n` is the suffix the index gives the n-th symbol of one name in a file (the body of a Python function with overloads)
+const REF = /^(?:[\w./@-]+#)?[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*(?:~\d+)?$/;
 const ENUMS = {
   // 0.25: test-author = test support (fixtures, fakes, builders, test helpers) the test-author writes in /hitl:test
   impl: ["agent", "manual", "test-author"],

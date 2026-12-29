@@ -94,6 +94,13 @@ Khi plugin bật, `bin/hitl-index` nằm trên PATH của Bash tool. Ngoài Clau
 
 Bắt đầu trong một project: `/hitl:setup` (tạo `.hitl/`, dò lệnh test/lint/typecheck, index lần đầu).
 
+### Nâng cấp từ 0.32.1
+
+0.32.2: **`@covers` và `@calls` nhận tên có đuôi `~n`.** Hàm Python có `@overload` được index đặt tên theo thứ tự
+(`Repo.insert`, `Repo.insert~2`, `Repo.insert~3`; tên cuối là thân hàm thật), nhưng tag từ chối `Repo.insert~3`, nên hàm bị
+coi là chưa có test và task không "done" được. Giờ tag được nối đúng. Lưu ý: thêm hay bớt một `@overload` làm số này đổi,
+khi đó phải sửa lại tag.
+
 ### Nâng cấp từ 0.32.0
 
 0.32.1: **Sửa báo động sai `DELETED_REFERENCED` với `object.__setattr__`.** Xóa một method như `SecretBox.__setattr__` rồi
